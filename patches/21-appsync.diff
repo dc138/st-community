@@ -49,10 +49,10 @@ Notes:
   draw.
 ---
  config.def.h |  6 ++++++
- st.c         | 48 ++++++++++++++++++++++++++++++++++++++++++++++--
+ st.c         | 51 ++++++++++++++++++++++++++++++++++++++++++++++++---
  st.info      |  1 +
  x.c          | 22 +++++++++++++++++++---
- 4 files changed, 72 insertions(+), 5 deletions(-)
+ 4 files changed, 74 insertions(+), 6 deletions(-)
 
 diff --git a/config.def.h b/config.def.h
 index 3b99299..2e9f90f 100644
@@ -72,7 +72,7 @@ index 3b99299..2e9f90f 100644
   * blinking timeout (set to 0 to disable blinking) for the terminal blinking
   * attribute.
 diff --git a/st.c b/st.c
-index c3f38c7..c1af69f 100644
+index c3f38c7..775be4f 100644
 --- a/st.c
 +++ b/st.c
 @@ -274,6 +274,33 @@ static const uchar utfmask[UTF_SIZ + 1] = {0xC0, 0x80, 0xE0, 0xF0, 0xF8};
@@ -145,7 +145,18 @@ index c3f38c7..c1af69f 100644
  	for (int i = 0; i < term.row; i++)
  		term.dirty[i] = 1;
  }
-@@ -2241,6 +2272,12 @@ strhandle(void)
+@@ -1309,8 +1340,9 @@ tscrollup(int top, int bot, int n, int mode)
+ 			term.scr = MIN(j + n, HISTSIZE);
+ 			s = j + n - term.scr;
+ 		}
++		/* not tfulldirt(), scrolling must not end a synchronized update */
+ 		if (mode != SCROLL_RESIZE)
+-			tfulldirt();
++			tsetdirt(0, term.row-1);
+ 	} else {
+ 		tclearregion(0, top, term.col-1, top+n-1, 1);
+ 		tsetdirt(top+n, bot);
+@@ -2241,6 +2273,12 @@ strhandle(void)
  		xsettitle(strescseq.args[0]);
  		return;
  	case 'P': /* DCS -- Device Control String */
@@ -158,7 +169,7 @@ index c3f38c7..c1af69f 100644
  	case '_': /* APC -- Application Program Command */
  	case '^': /* PM -- Privacy Message */
  		return;
-@@ -2793,6 +2830,9 @@ twrite(const char *buf, int buflen, int show_ctrl)
+@@ -2793,6 +2831,9 @@ twrite(const char *buf, int buflen, int show_ctrl)
  	Rune u;
  	int n;
  
@@ -168,7 +179,7 @@ index c3f38c7..c1af69f 100644
  	for (n = 0; n < buflen; n += charsize) {
  		if (IS_SET(MODE_UTF8)) {
  			/* process a complete utf8 char */
-@@ -2803,6 +2843,10 @@ twrite(const char *buf, int buflen, int show_ctrl)
+@@ -2803,6 +2844,10 @@ twrite(const char *buf, int buflen, int show_ctrl)
  			u = buf[n] & 0xFF;
  			charsize = 1;
  		}

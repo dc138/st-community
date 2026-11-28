@@ -26,7 +26,7 @@ index 73ed4d1..9702df7 100644
  	{ ShiftMask,            XK_Page_Down,   kscrolldown,    {.i = -1} },
  	{ MODKEY,               XK_l,           copyurl,        {.i =  0} },
 diff --git a/st.c b/st.c
-index 4691039..ec79105 100644
+index 935f2ed..83a4be4 100644
 --- a/st.c
 +++ b/st.c
 @@ -922,7 +922,7 @@ ttynew(const char *line, char *cmd, const char *out, char **args)
