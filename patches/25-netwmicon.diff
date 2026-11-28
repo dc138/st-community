@@ -59,7 +59,7 @@ index 34b139b..2923578 100644
  STLDFLAGS = $(LIBS) $(LDFLAGS)
  
 diff --git a/st.h b/st.h
-index db1615c..8b6769e 100644
+index 49b225d..263b47c 100644
 --- a/st.h
 +++ b/st.h
 @@ -3,6 +3,8 @@
@@ -72,7 +72,7 @@ index db1615c..8b6769e 100644
  #define MIN(a, b)		((a) < (b) ? (a) : (b))
  #define MAX(a, b)		((a) < (b) ? (b) : (a))
 diff --git a/x.c b/x.c
-index b580621..9dbba05 100644
+index 2e42bdd..16800eb 100644
 --- a/x.c
 +++ b/x.c
 @@ -105,7 +105,7 @@ typedef struct {

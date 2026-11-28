@@ -31,57 +31,75 @@ index 506c329..73ed4d1 100644
 +// Active style
 +#define UNDERCURL_STYLE UNDERCURL_SPIKY
 diff --git a/st.c b/st.c
-index 895d9d8..b2e4fd4 100644
+index 895d9d8..354469a 100644
 --- a/st.c
 +++ b/st.c
 @@ -33,6 +33,7 @@
  #define UTF_SIZ       4
  #define ESC_BUF_SIZ   (128*UTF_SIZ)
  #define ESC_ARG_SIZ   16
-+#define CAR_PER_ARG   4
++#define CAR_PER_ARG   5
  #define STR_BUF_SIZ   ESC_BUF_SIZ
  #define STR_ARG_SIZ   ESC_ARG_SIZ
  #define HISTSIZE      2000
-@@ -167,6 +168,7 @@ typedef struct {
+@@ -167,6 +168,8 @@ typedef struct {
  	int arg[ESC_ARG_SIZ];
  	int narg;              /* nb of args */
  	char mode[2];
 +	int carg[ESC_ARG_SIZ][CAR_PER_ARG]; /* colon args */
++	int ncarg[ESC_ARG_SIZ];             /* nb of colon args */
  } CSIEscape;
  
  /* STR Escape sequence structs */
-@@ -187,6 +189,7 @@ static void ttywriteraw(const char *, size_t);
+@@ -187,6 +190,7 @@ static void ttywriteraw(const char *, size_t);
  
  static void csidump(void);
  static void csihandle(void);
-+static void readcolonargs(char **, int, int[][CAR_PER_ARG]);
++static void readcolonargs(char **, int);
  static void csiparse(void);
  static void csireset(void);
  static void osc_color_response(int, int, int);
-@@ -1400,12 +1403,33 @@ tnewline(int first_col)
+@@ -238,6 +242,7 @@ static void tcontrolcode(uchar );
+ static void tdectest(char );
+ static void tdefutf8(char);
+ static int32_t tdefcolor(const int *, int *, int);
++static int32_t tdefcolorsub(const int *, int *, int);
+ static void tdeftran(char);
+ static void tstrsequence(uchar);
+ 
+@@ -1134,7 +1139,8 @@ tcursor(int mode)
+ void
+ tresetcursor(void)
+ {
+-	term.c = (TCursor){ { .mode = ATTR_NULL, .fg = defaultfg, .bg = defaultbg },
++	term.c = (TCursor){ { .mode = ATTR_NULL, .fg = defaultfg, .bg = defaultbg,
++	                      .ustyle = -1, .ucolor = { -1, -1, -1 } },
+ 	                    .x = 0, .y = 0, .state = CURSOR_DEFAULT };
+ }
+ 
+@@ -1400,12 +1406,32 @@ tnewline(int first_col)
  	tmoveto(first_col ? 0 : term.c.x, y);
  }
  
 +void
-+readcolonargs(char **p, int cursor, int params[][CAR_PER_ARG])
++readcolonargs(char **p, int cursor)
 +{
-+	int i = 0;
-+	for (; i < CAR_PER_ARG; i++)
-+		params[cursor][i] = -1;
++	char *np;
++	long v;
++	int i;
 +
-+	if (**p != ':')
-+		return;
++	for (i = 0; i < CAR_PER_ARG; i++)
++		csiescseq.carg[cursor][i] = -1;
 +
-+	char *np = NULL;
-+	i = 0;
-+
-+	while (**p == ':' && i < CAR_PER_ARG) {
-+		while (**p == ':')
-+			(*p)++;
-+		params[cursor][i] = strtol(*p, &np, 10);
++	/* consume all sub-parameters, empty ones are kept as -1 */
++	for (i = 0; **p == ':'; i++) {
++		(*p)++;
++		v = strtol(*p, &np, 10);
++		if (i < CAR_PER_ARG && np != *p)
++			csiescseq.carg[cursor][i] = (v < 0 || v > INT_MAX) ? -1 : v;
 +		*p = np;
-+		i++;
 +	}
++	csiescseq.ncarg[cursor] = MIN(i, CAR_PER_ARG);
 +}
 +
  void
@@ -93,19 +111,53 @@ index 895d9d8..b2e4fd4 100644
  
  	csiescseq.narg = 0;
  	if (*p == '?') {
-@@ -1423,9 +1447,8 @@ csiparse(void)
+@@ -1423,9 +1449,8 @@ csiparse(void)
  			v = -1;
  		csiescseq.arg[csiescseq.narg++] = v;
  		p = np;
 -		if (sep == ';' && *p == ':')
 -			sep = ':'; /* allow override to colon once */
 -		if (*p != sep || csiescseq.narg == ESC_ARG_SIZ)
-+		readcolonargs(&p, csiescseq.narg-1, csiescseq.carg);
++		readcolonargs(&p, csiescseq.narg-1);
 +		if (*p != ';' || csiescseq.narg == ESC_ARG_SIZ)
  			break;
  		p++;
  	}
-@@ -1650,6 +1673,10 @@ tsetattr(const int *attr, int l)
+@@ -1630,6 +1655,33 @@ tdefcolor(const int *attr, int *npar, int l)
+ 	return idx;
+ }
+ 
++/*
++ * Like tdefcolor(), but also accepts colon separated sub-parameters:
++ * 38:5:n, 38:2:r:g:b and 38:2:cs:r:g:b (the colorspace id is ignored).
++ */
++int32_t
++tdefcolorsub(const int *attr, int *npar, int l)
++{
++	const int *sub = csiescseq.carg[*npar];
++	int n = csiescseq.ncarg[*npar], v[5], j;
++
++	if (n == 0)
++		return tdefcolor(attr, npar, l);
++
++	v[0] = attr[*npar];
++	v[1] = sub[0];
++	if (sub[0] == 2 && n >= 5) {
++		v[2] = sub[2], v[3] = sub[3], v[4] = sub[4];
++		n = 4;
++	} else {
++		n = MIN(n, 4);
++		for (j = 1; j < n; j++)
++			v[j + 1] = sub[j];
++	}
++	j = 0;
++	return tdefcolor(v, &j, n + 1);
++}
++
+ void
+ tsetattr(const int *attr, int l)
+ {
+@@ -1650,6 +1702,10 @@ tsetattr(const int *attr, int l)
  				ATTR_STRUCK     );
  			term.c.attr.fg = defaultfg;
  			term.c.attr.bg = defaultbg;
@@ -116,7 +168,7 @@ index 895d9d8..b2e4fd4 100644
  			break;
  		case 1:
  			term.c.attr.mode |= ATTR_BOLD;
-@@ -1661,7 +1688,14 @@ tsetattr(const int *attr, int l)
+@@ -1661,7 +1717,12 @@ tsetattr(const int *attr, int l)
  			term.c.attr.mode |= ATTR_ITALIC;
  			break;
  		case 4:
@@ -127,45 +179,72 @@ index 895d9d8..b2e4fd4 100644
 +				term.c.attr.mode |= ATTR_UNDERLINE;
 +			else
 +				term.c.attr.mode &= ~ATTR_UNDERLINE;
-+
-+			term.c.attr.mode ^= ATTR_DIRTYUNDERLINE;
  			break;
  		case 5: /* slow blink */
  			/* FALLTHROUGH */
-@@ -1713,10 +1747,16 @@ tsetattr(const int *attr, int l)
+@@ -1699,24 +1760,36 @@ tsetattr(const int *attr, int l)
+ 			term.c.attr.mode &= ~ATTR_STRUCK;
+ 			break;
+ 		case 38:
+-			if ((idx = tdefcolor(attr, &i, l)) >= 0)
++			if ((idx = tdefcolorsub(attr, &i, l)) >= 0)
+ 				term.c.attr.fg = idx;
+ 			break;
+ 		case 39: /* set foreground color to default */
+ 			term.c.attr.fg = defaultfg;
+ 			break;
+ 		case 48:
+-			if ((idx = tdefcolor(attr, &i, l)) >= 0)
++			if ((idx = tdefcolorsub(attr, &i, l)) >= 0)
+ 				term.c.attr.bg = idx;
+ 			break;
+ 		case 49: /* set background color to default */
  			term.c.attr.bg = defaultbg;
  			break;
- 		case 58:
+-		case 58:
 -			/* This starts a sequence to change the color of
 -			 * "underline" pixels. We don't support that and
 -			 * instead eat up a following "5;n" or "2;r;g;b". */
 -			tdefcolor(attr, &i, l);
-+			term.c.attr.ucolor[0] = csiescseq.carg[i][1];
-+			term.c.attr.ucolor[1] = csiescseq.carg[i][2];
-+			term.c.attr.ucolor[2] = csiescseq.carg[i][3];
-+			term.c.attr.mode ^= ATTR_DIRTYUNDERLINE;
++		case 58: /* set underline color */
++			if ((idx = tdefcolorsub(attr, &i, l)) < 0)
++				break;
++			if (IS_TRUECOL(idx)) {
++				term.c.attr.ucolor[0] = (idx >> 16) & 0xff;
++				term.c.attr.ucolor[1] = (idx >> 8) & 0xff;
++				term.c.attr.ucolor[2] = idx & 0xff;
++			} else {
++				term.c.attr.ucolor[0] = idx;
++				term.c.attr.ucolor[1] = -1;
++				term.c.attr.ucolor[2] = -1;
++			}
 +			break;
-+		case 59:
++		case 59: /* set underline color to default */
 +			term.c.attr.ucolor[0] = -1;
 +			term.c.attr.ucolor[1] = -1;
 +			term.c.attr.ucolor[2] = -1;
-+			term.c.attr.mode ^= ATTR_DIRTYUNDERLINE;
  			break;
  		default:
  			if (BETWEEN(attr[i], 30, 37)) {
 diff --git a/st.h b/st.h
-index 1403b94..eacaa07 100644
+index 1403b94..b5e9b48 100644
 --- a/st.h
 +++ b/st.h
-@@ -38,6 +38,7 @@ enum glyph_attribute {
- 	ATTR_SELECTED   = 1 << 12,
- 	ATTR_BOXDRAW    = 1 << 13,
- 	ATTR_BOLD_FAINT = ATTR_BOLD | ATTR_FAINT,
-+	ATTR_DIRTYUNDERLINE = 1 << 15,
- };
- 
- enum selection_mode {
-@@ -69,6 +70,8 @@ typedef struct {
+@@ -13,7 +13,12 @@
+ #define LIMIT(x, a, b)		(x) = (x) < (a) ? (a) : (x) > (b) ? (b) : (x)
+ #define ATTRCMP(a, b)		(((a).mode & (~ATTR_WRAP)) != ((b).mode & (~ATTR_WRAP)) || \
+ 				(a).fg != (b).fg || \
+-				(a).bg != (b).bg)
++				(a).bg != (b).bg || \
++				(((a).mode & ATTR_UNDERLINE) && \
++				 ((a).ustyle != (b).ustyle || \
++				  (a).ucolor[0] != (b).ucolor[0] || \
++				  (a).ucolor[1] != (b).ucolor[1] || \
++				  (a).ucolor[2] != (b).ucolor[2])))
+ #define TIMEDIFF(t1, t2)	((t1.tv_sec-t2.tv_sec)*1000 + \
+ 				(t1.tv_nsec-t2.tv_nsec)/1E6)
+ #define MODBIT(x, set, bit)	((set) ? ((x) |= (bit)) : ((x) &= ~(bit)))
+@@ -69,6 +74,8 @@ typedef struct {
  	ushort mode;      /* attribute flags */
  	uint32_t fg;      /* foreground  */
  	uint32_t bg;      /* background  */
@@ -185,7 +264,7 @@ index a2123d9..0dc0786 100644
  	am,
  	bce,
 diff --git a/x.c b/x.c
-index f7433b0..8d9c8dc 100644
+index f7433b0..3ed10d5 100644
 --- a/x.c
 +++ b/x.c
 @@ -48,6 +48,14 @@ typedef struct {
@@ -255,7 +334,7 @@ index f7433b0..8d9c8dc 100644
  void
  xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y, int charlen)
  {
-@@ -1556,8 +1609,357 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+@@ -1556,8 +1609,360 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
  
  	/* Render underline and strikethrough. */
  	if (base.mode & ATTR_UNDERLINE) {
@@ -264,7 +343,7 @@ index f7433b0..8d9c8dc 100644
 +		// Underline Color
 +		const int widthThreshold  = 28; // +1 width every widthThreshold px of font
 +		int wlw = (win.ch / widthThreshold) + 1; // Wave Line Width
-+		int linecolor;
++		unsigned long linecolor;
 +		if ((base.ucolor[0] >= 0) &&
 +			!(base.mode & ATTR_BLINK && win.mode & MODE_BLINK) &&
 +			!(base.mode & ATTR_INVISIBLE)
@@ -288,6 +367,9 @@ index f7433b0..8d9c8dc 100644
 +			// Foreground color for underline
 +			linecolor = fg->pixel;
 +		}
++		/* plain X11 drawing ignores the Xft alpha, make it opaque */
++		if (xw.depth == 32)
++			linecolor |= 0xff000000;
 +
 +		XGCValues ugcv = {
 +			.foreground = linecolor,
@@ -304,7 +386,7 @@ index f7433b0..8d9c8dc 100644
 +		if (base.ustyle != 3) {
 +			//XftDrawRect(xw.draw, fg, winx, winy + dc.font.ascent + 1, width, 1);
 +			XFillRectangle(xw.dpy, XftDrawDrawable(xw.draw), ugc, winx,
-+				winy + dc.font.ascent + 1, width, wlw);
++				winy + dc.font.ascent * chscale + 1, width, wlw);
 +		} else if (base.ustyle == 3) {
 +			int ww = win.cw;//width;
 +			int wh = dc.font.descent - wlw/2 - 1;//r.height/7;
