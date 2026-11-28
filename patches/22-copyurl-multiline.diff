@@ -28,7 +28,7 @@ index 2e9f90f..506c329 100644
  
  /*
 diff --git a/st.c b/st.c
-index 8b6d34e..a560175 100644
+index c1af69f..a569113 100644
 --- a/st.c
 +++ b/st.c
 @@ -180,6 +180,11 @@ typedef struct {
@@ -51,7 +51,7 @@ index 8b6d34e..a560175 100644
  
  static void drawregion(int, int, int, int);
  
-@@ -3190,3 +3196,98 @@ redraw(void)
+@@ -3210,3 +3216,98 @@ redraw(void)
  	tfulldirt();
  	draw();
  }

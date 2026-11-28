@@ -203,10 +203,10 @@ index 0000000..3b0ef44
 +void hbtransform(HbTransformData *, XftFont *, const Glyph *, int, int);
 +void hbcleanup(HbTransformData *);
 diff --git a/st.c b/st.c
-index 48b43ac..5ac6a87 100644
+index 10f9c7f..c3f38c7 100644
 --- a/st.c
 +++ b/st.c
-@@ -3130,7 +3130,8 @@ draw(void)
+@@ -3150,7 +3150,8 @@ draw(void)
  	/* only draw the cursor when it is not scrolled out of view */
  	if (cy < term.row) {
  		xdrawcursor(cx, cy, TLINE(cy)[cx],
