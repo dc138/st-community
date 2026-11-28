@@ -10,8 +10,8 @@ the command line building unnecessary.
  config.def.h |  1 +
  st.c         |  2 +-
  st.h         |  1 +
- x.c          | 21 +++++++++++++++++++++
- 4 files changed, 24 insertions(+), 1 deletion(-)
+ x.c          | 27 +++++++++++++++++++++++++++
+ 4 files changed, 30 insertions(+), 1 deletion(-)
 
 diff --git a/config.def.h b/config.def.h
 index 73ed4d1..9702df7 100644
@@ -51,7 +51,7 @@ index b5e9b48..49b225d 100644
  void printsel(const Arg *);
  void sendbreak(const Arg *);
 diff --git a/x.c b/x.c
-index 3ed10d5..2e42bdd 100644
+index 3ed10d5..039f609 100644
 --- a/x.c
 +++ b/x.c
 @@ -5,6 +5,7 @@
@@ -62,7 +62,7 @@ index 3ed10d5..2e42bdd 100644
  #include <time.h>
  #include <unistd.h>
  #include <libgen.h>
-@@ -2755,3 +2756,23 @@ run:
+@@ -2755,3 +2756,29 @@ run:
  
  	return 0;
  }
@@ -72,6 +72,7 @@ index 3ed10d5..2e42bdd 100644
 +{
 +	char * const clip = xsel.clipboard;
 +	pid_t chpid;
++	sigset_t mask;
 +
 +	if(!clip) {
 +		fprintf(stderr, "Warning: nothing copied to clipboard\n");
@@ -79,9 +80,14 @@ index 3ed10d5..2e42bdd 100644
 +	}
 +
 +	if ((chpid = fork()) == 0) {
-+		if (fork() == 0)
++		if (fork() == 0) {
++			/* run() blocks SIGUSR1, don't pass that on */
++			sigemptyset(&mask);
++			sigprocmask(SIG_SETMASK, &mask, NULL);
++			setsid();
 +			execlp(arg->v, arg->v, clip, NULL);
-+		exit(1);
++		}
++		_exit(1);
 +	}
 +	if (chpid > 0)
 +		waitpid(chpid, NULL, 0);

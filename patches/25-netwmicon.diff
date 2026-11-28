@@ -72,7 +72,7 @@ index 49b225d..263b47c 100644
  #define MIN(a, b)		((a) < (b) ? (a) : (b))
  #define MAX(a, b)		((a) < (b) ? (b) : (a))
 diff --git a/x.c b/x.c
-index 2e42bdd..16800eb 100644
+index 039f609..9d5fa58 100644
 --- a/x.c
 +++ b/x.c
 @@ -105,7 +105,7 @@ typedef struct {
