@@ -8,10 +8,10 @@ Subject: [PATCH] st-scrollback-mouse
  1 file changed, 2 insertions(+)
 
 diff --git a/config.def.h b/config.def.h
-index e3b469b..c217315 100644
+index 05e6437..6300469 100644
 --- a/config.def.h
 +++ b/config.def.h
-@@ -176,6 +176,8 @@ static uint forcemousemod = ShiftMask;
+@@ -191,6 +191,8 @@ static uint forcemousemod = ShiftMask;
   */
  static MouseShortcut mshortcuts[] = {
  	/* mask                 button   function        argument       release */
@@ -20,6 +20,3 @@ index e3b469b..c217315 100644
  	{ XK_ANY_MOD,           Button2, selpaste,       {.i = 0},      1 },
  	{ ShiftMask,            Button4, ttysend,        {.s = "\033[5;2~"} },
  	{ XK_ANY_MOD,           Button4, ttysend,        {.s = "\031"} },
--- 
-2.34.1
-

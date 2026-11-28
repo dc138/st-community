@@ -4,17 +4,18 @@ Date: Sat, 4 Jun 2022 01:24:07 +0200
 Subject: [PATCH] Set _NET_WM_ICON with a png-image
 
 ---
- Makefile  |  3 +++
- config.mk |  6 ++++--
- st.h      |  2 ++
- x.c       | 37 ++++++++++++++++++++++++++++++++++++-
- 4 files changed, 45 insertions(+), 3 deletions(-)
+ Makefile  |   3 +++
+ config.mk |   6 ++++--
+ st.h      |   2 ++
+ st.png    | Bin 0 -> 11039 bytes
+ x.c       |  37 ++++++++++++++++++++++++++++++++++++-
+ 5 files changed, 45 insertions(+), 3 deletions(-)
 
 diff --git a/Makefile b/Makefile
-index 470ac86..96e27e3 100644
+index 842dbfe..bbaa540 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -49,10 +49,13 @@ install: st
+@@ -47,10 +47,13 @@ install: st
  	@echo Please see the README file regarding the terminfo entry of st.
  	mkdir -p $(DESTDIR)$(APPPREFIX)
  	cp -f st.desktop $(DESTDIR)$(APPPREFIX)
@@ -29,20 +30,19 @@ index 470ac86..96e27e3 100644
  
  .PHONY: all clean dist install uninstall
 diff --git a/config.mk b/config.mk
-index 4c4c5d5..f8fc780 100644
+index 34b139b..2923578 100644
 --- a/config.mk
 +++ b/config.mk
-@@ -6,6 +6,8 @@ VERSION = 0.8.5
- # paths
+@@ -7,6 +7,8 @@ VERSION = 0.9.3
  PREFIX = /usr/local
+ APPPREFIX = $(PREFIX)/share/applications
  MANPREFIX = $(PREFIX)/share/man
 +ICONPREFIX = $(PREFIX)/share/pixmaps
 +ICONNAME = st.png
  
  X11INC = /usr/X11R6/include
  X11LIB = /usr/X11R6/lib
-@@ -16,14 +18,14 @@ PKG_CONFIG = pkg-config
- INCS = -I$(X11INC) \
+@@ -18,13 +20,13 @@ INCS = -I$(X11INC) \
         `$(PKG_CONFIG) --cflags fontconfig` \
         `$(PKG_CONFIG) --cflags freetype2` \
         `$(PKG_CONFIG) --cflags harfbuzz`
@@ -59,7 +59,7 @@ index 4c4c5d5..f8fc780 100644
  STLDFLAGS = $(LIBS) $(LDFLAGS)
  
 diff --git a/st.h b/st.h
-index 519b9bd..c10af86 100644
+index db1615c..8b6769e 100644
 --- a/st.h
 +++ b/st.h
 @@ -3,6 +3,8 @@
@@ -72,10 +72,10 @@ index 519b9bd..c10af86 100644
  #define MIN(a, b)		((a) < (b) ? (a) : (b))
  #define MAX(a, b)		((a) < (b) ? (b) : (a))
 diff --git a/x.c b/x.c
-index 8a16faa..169e833 100644
+index 7d5569b..f80f438 100644
 --- a/x.c
 +++ b/x.c
-@@ -93,7 +93,7 @@ typedef struct {
+@@ -105,7 +105,7 @@ typedef struct {
  	Window win;
  	Drawable buf;
  	GlyphFontSpec *specbuf; /* font spec buffer used for rendering */
@@ -84,7 +84,7 @@ index 8a16faa..169e833 100644
  	struct {
  		XIM xim;
  		XIC xic;
-@@ -1204,6 +1204,41 @@ xinit(int cols, int rows)
+@@ -1263,6 +1263,41 @@ xinit(int cols, int rows)
  	xw.netwmiconname = XInternAtom(xw.dpy, "_NET_WM_ICON_NAME", False);
  	XSetWMProtocols(xw.dpy, xw.win, &xw.wmdeletewin, 1);
  
@@ -126,6 +126,3 @@ index 8a16faa..169e833 100644
  	xw.netwmpid = XInternAtom(xw.dpy, "_NET_WM_PID", False);
  	XChangeProperty(xw.dpy, xw.win, xw.netwmpid, XA_CARDINAL, 32,
  			PropModeReplace, (uchar *)&thispid, 1);
--- 
-2.36.1
-

@@ -14,13 +14,12 @@ icon which has to be stored by st in the \_NET\_WM\_ICON window-property.
  config.mk  |  1 +
  st.desktop | 12 ++++++++++++
  3 files changed, 16 insertions(+)
- create mode 100644 st.desktop
 
 diff --git a/Makefile b/Makefile
-index 470ac86..2121877 100644
+index 05124bf..842dbfe 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -49,9 +49,12 @@ install: st
+@@ -45,9 +45,12 @@ install: st
  	chmod 644 $(DESTDIR)$(MANPREFIX)/man1/st.1
  	tic -sx st.info
  	@echo Please see the README file regarding the terminfo entry of st.
@@ -32,12 +31,12 @@ index 470ac86..2121877 100644
 +	rm -f $(DESTDIR)$(APPPREFIX)/st.desktop
  	rm -f $(DESTDIR)$(MANPREFIX)/man1/st.1
  
- .PHONY: all options clean dist install uninstall
+ .PHONY: all clean dist install uninstall
 diff --git a/config.mk b/config.mk
-index 4c4c5d5..b79c517 100644
+index ec69d1a..34b139b 100644
 --- a/config.mk
 +++ b/config.mk
-@@ -5,6 +5,7 @@ VERSION = 0.8.5
+@@ -5,6 +5,7 @@ VERSION = 0.9.3
  
  # paths
  PREFIX = /usr/local
@@ -63,6 +62,3 @@ index 0000000..2d2b76f
 +GenericName=Terminal
 +Comment=st is a simple terminal implementation for X
 +StartupWMClass=st-256color
--- 
-2.36.1
-

@@ -1,5 +1,5 @@
 # Modify this to change the st revision targeted by this patch
 # Dont forget to update the README when changing this
-export rev='9846a56'
-export ver='0.9'
+export rev='fdaadd5'
+export ver='0.9.3'
 export url='https://git.suckless.org/st'

@@ -1,7 +1,7 @@
 # st-community
 
 A build of the [Suckless Simple Terminal](https://st.suckless.org) (st) with many essential community patches modified to work together.
-Targets st revision `9846a56` (a few commits after st version `0.9`), and most likely wont work with other versions without manual changes to the patches.
+Targets st revision `fdaadd5` (a few fix commits after st version `0.9.3`), and most likely wont work with other versions without manual changes to the patches.
 
 A single unified git patch file with all patches built-in is included as a github releases.
 You can apply directly to the st source, as explained below.
@@ -12,10 +12,10 @@ Individual patches used to create it are provided in the `patches/` directory.
 
 ## Patches included
 
-- [alpha](https://st.suckless.org/patches/alpha/) _(osc 11)_
+- [alpha](https://st.suckless.org/patches/alpha/) _(also applied to the osc 11 background)_
 - [boxdraw](https://st.suckless.org/patches/boxdraw/) _(enabled by default, except braile)_
 - [scrollback](https://st.suckless.org/patches/scrollback/) _(with reflow, mouse, altscreen & mouse increment subpatches, modified to work with boxdraw)_
-- [ligatures](https://st.suckless.org/patches/ligatures/) _(boxdraw version)_
+- [ligatures](https://st.suckless.org/patches/ligatures/) _(0.9.3 boxdraw version)_
 - [xresources](https://st.suckless.org/patches/xresources-with-reload-signal/) _(live reload with USR1, modified to also read alpha value)_
 - [clipboard](https://st.suckless.org/patches/clipboard/)
 - [desktopentry](https://st.suckless.org/patches/desktopentry/)
@@ -32,7 +32,7 @@ Download the generated unified patch file from the github releases tab, then clo
 ```sh
 git clone https://git.suckless.org/st st
 cd st
-git checkout 9846a56
+git checkout fdaadd5
 git apply path/to/st-community-xxx-xxx.diff
 ```
 Alternatively, use the provided `patch.sh` script to automatically download the correct revision and apply the patch.

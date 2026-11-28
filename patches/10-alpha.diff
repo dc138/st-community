@@ -1,22 +1,10 @@
-From f4c164a63fc34c9989af15db3c10e6b658586804 Mon Sep 17 00:00:00 2001
-From: Santtu Lakkala <inz@inz.fi>
-Date: Wed, 16 Feb 2022 21:23:44 +0200
-Subject: [PATCH] Alpha background
-
-Building on previous patches, but also apply alpha to the OSC 11, set
-background, sequence.
----
- config.def.h |  3 +++
- x.c          | 43 +++++++++++++++++++++++++++++++++----------
- 2 files changed, 36 insertions(+), 10 deletions(-)
-
 diff --git a/config.def.h b/config.def.h
-index 91ab8ca..6af616e 100644
+index fd2bd87..ab191c9 100644
 --- a/config.def.h
 +++ b/config.def.h
 @@ -93,6 +93,9 @@ char *termname = "st-256color";
   */
- unsigned int tabspaces = 8;
+ unsigned int tabspaces = 8; /* must be > 0 */
  
 +/* bg opacity */
 +float alpha = 0.8;
@@ -25,7 +13,7 @@ index 91ab8ca..6af616e 100644
  static const char *colorname[] = {
  	/* 8 normal colors */
 diff --git a/x.c b/x.c
-index 8a16faa..812af66 100644
+index 76f572d..bd97b37 100644
 --- a/x.c
 +++ b/x.c
 @@ -105,6 +105,7 @@ typedef struct {
@@ -36,7 +24,7 @@ index 8a16faa..812af66 100644
  	int l, t; /* left and top offset */
  	int gm; /* geometry mask */
  } XWindow;
-@@ -736,7 +737,7 @@ xresize(int col, int row)
+@@ -752,7 +753,7 @@ xresize(int col, int row)
  
  	XFreePixmap(xw.dpy, xw.buf);
  	xw.buf = XCreatePixmap(xw.dpy, xw.win, win.w, win.h,
@@ -45,7 +33,7 @@ index 8a16faa..812af66 100644
  	XftDrawChange(xw.draw, xw.buf);
  	xclear(0, 0, win.w, win.h);
  
-@@ -796,6 +797,10 @@ xloadcols(void)
+@@ -812,6 +813,10 @@ xloadcols(void)
  			else
  				die("could not allocate color %d\n", i);
  		}
@@ -56,7 +44,7 @@ index 8a16faa..812af66 100644
  	loaded = 1;
  }
  
-@@ -826,6 +831,12 @@ xsetcolorname(int x, const char *name)
+@@ -842,6 +847,12 @@ xsetcolorname(int x, const char *name)
  	XftColorFree(xw.dpy, xw.vis, xw.cmap, &dc.col[x]);
  	dc.col[x] = ncolor;
  
@@ -69,8 +57,8 @@ index 8a16faa..812af66 100644
  	return 0;
  }
  
-@@ -1118,11 +1129,23 @@ xinit(int cols, int rows)
- 	Window parent;
+@@ -1134,11 +1145,25 @@ xinit(int cols, int rows)
+ 	Window parent, root;
  	pid_t thispid = getpid();
  	XColor xmousefg, xmousebg;
 +	XWindowAttributes attr;
@@ -81,20 +69,22 @@ index 8a16faa..812af66 100644
  	xw.scr = XDefaultScreen(xw.dpy);
 -	xw.vis = XDefaultVisual(xw.dpy, xw.scr);
 +
-+	if (!(opt_embed && (parent = strtol(opt_embed, NULL, 0)))) {
-+		parent = XRootWindow(xw.dpy, xw.scr);
-+		xw.depth = 32;
++	root = XRootWindow(xw.dpy, xw.scr);
++	if (!(opt_embed && (parent = strtol(opt_embed, NULL, 0))))
++		parent = root;
++
++	if (XMatchVisualInfo(xw.dpy, xw.scr, 32, TrueColor, &vis) != 0) {
++		xw.vis = vis.visual;
++		xw.depth = vis.depth;
 +	} else {
 +		XGetWindowAttributes(xw.dpy, parent, &attr);
++		xw.vis = attr.visual;
 +		xw.depth = attr.depth;
 +	}
-+
-+	XMatchVisualInfo(xw.dpy, xw.scr, xw.depth, TrueColor, &vis);
-+	xw.vis = vis.visual;
  
  	/* font */
  	if (!FcInit())
-@@ -1132,7 +1155,7 @@ xinit(int cols, int rows)
+@@ -1148,7 +1173,7 @@ xinit(int cols, int rows)
  	xloadfonts(usedfont, 0);
  
  	/* colors */
@@ -103,30 +93,29 @@ index 8a16faa..812af66 100644
  	xloadcols();
  
  	/* adjust fixed window geometry */
-@@ -1152,19 +1175,15 @@ xinit(int cols, int rows)
+@@ -1168,11 +1193,8 @@ xinit(int cols, int rows)
  		| ButtonMotionMask | ButtonPressMask | ButtonReleaseMask;
  	xw.attrs.colormap = xw.cmap;
  
+-	root = XRootWindow(xw.dpy, xw.scr);
 -	if (!(opt_embed && (parent = strtol(opt_embed, NULL, 0))))
--		parent = XRootWindow(xw.dpy, xw.scr);
- 	xw.win = XCreateWindow(xw.dpy, parent, xw.l, xw.t,
+-		parent = root;
+ 	xw.win = XCreateWindow(xw.dpy, root, xw.l, xw.t,
 -			win.w, win.h, 0, XDefaultDepth(xw.dpy, xw.scr), InputOutput,
 +			win.w, win.h, 0, xw.depth, InputOutput,
  			xw.vis, CWBackPixel | CWBorderPixel | CWBitGravity
  			| CWEventMask | CWColormap, &xw.attrs);
- 
- 	memset(&gcvalues, 0, sizeof(gcvalues));
- 	gcvalues.graphics_exposures = False;
--	dc.gc = XCreateGC(xw.dpy, parent, GCGraphicsExposures,
--			&gcvalues);
--	xw.buf = XCreatePixmap(xw.dpy, xw.win, win.w, win.h,
+ 	if (parent != root)
+@@ -1183,7 +1205,7 @@ xinit(int cols, int rows)
+ 	dc.gc = XCreateGC(xw.dpy, xw.win, GCGraphicsExposures,
+ 			&gcvalues);
+ 	xw.buf = XCreatePixmap(xw.dpy, xw.win, win.w, win.h,
 -			DefaultDepth(xw.dpy, xw.scr));
-+	xw.buf = XCreatePixmap(xw.dpy, xw.win, win.w, win.h, xw.depth);
-+	dc.gc = XCreateGC(xw.dpy, xw.buf, GCGraphicsExposures, &gcvalues);
++			xw.depth);
  	XSetForeground(xw.dpy, dc.gc, dc.col[defaultbg].pixel);
  	XFillRectangle(xw.dpy, xw.buf, dc.gc, 0, 0, win.w, win.h);
  
-@@ -2019,6 +2038,10 @@ main(int argc, char *argv[])
+@@ -2050,6 +2072,10 @@ main(int argc, char *argv[])
  	case 'a':
  		allowaltscreen = 0;
  		break;
@@ -137,6 +126,3 @@ index 8a16faa..812af66 100644
  	case 'c':
  		opt_class = EARGF(usage());
  		break;
--- 
-2.32.0
-

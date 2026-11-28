@@ -6,12 +6,12 @@ Subject: [PATCH] reflow columns and rows in case of hidden by resize.
 Extracted from https://github.com/ashish-yadav11/st
 Based on the works of BeyondMagic et al.
 ---
- st.c | 941 ++++++++++++++++++++++++++++++++++++++++-------------------
- st.h |  25 +-
- 2 files changed, 658 insertions(+), 308 deletions(-)
+ st.c | 931 ++++++++++++++++++++++++++++++++++++++++++++++---------------------
+ st.h |  27 +-
+ 2 files changed, 654 insertions(+), 304 deletions(-)
 
 diff --git a/st.c b/st.c
-index afb862b..46ba498 100644
+index 660b7fe..aecd020 100644
 --- a/st.c
 +++ b/st.c
 @@ -36,6 +36,7 @@
@@ -205,13 +205,12 @@ index afb862b..46ba498 100644
 -	i = tlinelen(sel.nb.y);
 -	if (i < sel.nb.x)
 +
-+  i = tlinelen(TLINE(sel.nb.y));
++	i = tlinelen(TLINE(sel.nb.y));
 +	if (sel.nb.x > i)
  		sel.nb.x = i;
 -	if (tlinelen(sel.ne.y) <= sel.ne.x)
--		sel.ne.x = term.col - 1;
-+  if (sel.ne.x >= tlinelen(TLINE(sel.ne.y)))
-+    sel.ne.x = term.col - 1;
++	if (sel.ne.x >= tlinelen(TLINE(sel.ne.y)))
+ 		sel.ne.x = term.col - 1;
  }
  
  int
@@ -387,7 +386,7 @@ index afb862b..46ba498 100644
  }
  
  void
-@@ -851,10 +919,8 @@ void
+@@ -856,10 +924,8 @@ void
  ttywrite(const char *s, size_t n, int may_echo)
  {
  	const char *next;
@@ -399,7 +398,7 @@ index afb862b..46ba498 100644
  	if (may_echo && IS_SET(MODE_ECHO))
  		twrite(s, n, 1);
  
-@@ -990,7 +1056,7 @@ tsetdirtattr(int attr)
+@@ -998,7 +1064,7 @@ tsetdirtattr(int attr)
  	for (i = 0; i < term.row-1; i++) {
  		for (j = 0; j < term.col-1; j++) {
  			if (term.line[i][j].mode & attr) {
@@ -408,17 +407,17 @@ index afb862b..46ba498 100644
  				break;
  			}
  		}
-@@ -1000,7 +1066,8 @@ tsetdirtattr(int attr)
+@@ -1008,7 +1074,8 @@ tsetdirtattr(int attr)
  void
  tfulldirt(void)
  {
 -	tsetdirt(0, term.row-1);
-+  for (int i = 0; i < term.row; i++)
++	for (int i = 0; i < term.row; i++)
 +		term.dirty[i] = 1;
  }
  
  void
-@@ -1017,51 +1084,116 @@ tcursor(int mode)
+@@ -1025,51 +1092,116 @@ tcursor(int mode)
  	}
  }
  
@@ -433,7 +432,7 @@ index afb862b..46ba498 100644
  treset(void)
  {
  	uint i;
-+  int x, y;
++	int x, y;
  
 -	term.c = (TCursor){{
 -		.mode = ATTR_NULL,
@@ -453,18 +452,18 @@ index afb862b..46ba498 100644
  	memset(term.trantbl, CS_USA, sizeof(term.trantbl));
  	term.charset = 0;
  
-+  selremove();
++	selremove();
  	for (i = 0; i < 2; i++) {
 -		tmoveto(0, 0);
 -		tcursor(CURSOR_SAVE);
 -		tclearregion(0, 0, term.col-1, term.row-1);
-+  	tcursor(CURSOR_SAVE); /* reset saved cursor */
++		tcursor(CURSOR_SAVE); /* reset saved cursor */
 +		for (y = 0; y < term.row; y++)
 +			for (x = 0; x < term.col; x++)
 +				tclearglyph(&term.line[y][x], 0);
  		tswapscreen();
  	}
-+  tfulldirt();
++	tfulldirt();
  }
  
  void
@@ -472,7 +471,6 @@ index afb862b..46ba498 100644
  {
 -	term = (Term){ .c = { .attr = { .fg = defaultfg, .bg = defaultbg } } };
 -	tresize(col, row);
--	treset();
 +	int i, j;
 +
 +	for (i = 0; i < 2; i++) {
@@ -486,7 +484,7 @@ index afb862b..46ba498 100644
 +	term.tabs = xmalloc(col * sizeof(*term.tabs));
 +	for (i = 0; i < HISTSIZE; i++)
 +		term.hist[i] = xmalloc(col * sizeof(Glyph));
-+  treset();
+ 	treset();
  }
  
 +/* handle it with care */
@@ -550,7 +548,7 @@ index afb862b..46ba498 100644
  }
  
  void
-@@ -1069,17 +1201,22 @@ kscrolldown(const Arg* a)
+@@ -1077,17 +1209,22 @@ kscrolldown(const Arg* a)
  {
  	int n = a->i;
  
@@ -580,7 +578,7 @@ index afb862b..46ba498 100644
  }
  
  void
-@@ -1087,92 +1224,118 @@ kscrollup(const Arg* a)
+@@ -1095,92 +1232,118 @@ kscrollup(const Arg* a)
  {
  	int n = a->i;
  
@@ -712,21 +710,21 @@ index afb862b..46ba498 100644
 +				selremove();
 +		}
 +	}
++}
++
++void
++selmove(int n)
++{
++	sel.ob.y += n, sel.nb.y += n;
++	sel.oe.y += n, sel.ne.y += n;
  }
  
  void
 -selscroll(int orig, int n)
-+selmove(int n)
++selscroll(int top, int bot, int n)
  {
 -	if (sel.ob.x == -1 || sel.alt != IS_SET(MODE_ALTSCREEN))
 -		return;
-+	sel.ob.y += n, sel.nb.y += n;
-+	sel.oe.y += n, sel.ne.y += n;
-+}
-+
-+void
-+selscroll(int top, int bot, int n)
-+{
 +	/* turn absolute coordinates into relative */
 +	top += term.scr, bot += term.scr;
  
@@ -748,7 +746,7 @@ index afb862b..46ba498 100644
  	}
  }
  
-@@ -1182,7 +1345,7 @@ tnewline(int first_col)
+@@ -1190,7 +1353,7 @@ tnewline(int first_col)
  	int y = term.c.y;
  
  	if (y == term.bot) {
@@ -757,13 +755,7 @@ index afb862b..46ba498 100644
  	} else {
  		y++;
  	}
-@@ -1272,92 +1435,96 @@ tsetchar(Rune u, const Glyph *attr, int x, int y)
- 	} else if (term.line[y][x].mode & ATTR_WDUMMY) {
- 		term.line[y][x-1].u = ' ';
- 		term.line[y][x-1].mode &= ~ATTR_WIDE;
--	}
-+  }
- 
+@@ -1290,87 +1453,91 @@ tsetchar(Rune u, const Glyph *attr, int x, int y)
  	term.dirty[y] = 1;
  	term.line[y][x] = *attr;
  	term.line[y][x].u = u;
@@ -895,7 +887,7 @@ index afb862b..46ba498 100644
  }
  
  int32_t
-@@ -1528,7 +1695,7 @@ tsetscroll(int t, int b)
+@@ -1550,7 +1717,7 @@ tsetscroll(int t, int b)
  void
  tsetmode(int priv, int set, const int *args, int narg)
  {
@@ -904,7 +896,7 @@ index afb862b..46ba498 100644
  
  	for (lim = args + narg; args < lim; ++args) {
  		if (priv) {
-@@ -1589,25 +1756,18 @@ tsetmode(int priv, int set, const int *args, int narg)
+@@ -1611,25 +1778,18 @@ tsetmode(int priv, int set, const int *args, int narg)
  				xsetmode(set, MODE_8BIT);
  				break;
  			case 1049: /* swap screen & set/restore cursor as xterm */
@@ -912,9 +904,9 @@ index afb862b..46ba498 100644
 -					break;
 -				tcursor((set) ? CURSOR_SAVE : CURSOR_LOAD);
 -				/* FALLTHROUGH */
- 			case 47: /* swap screen */
--			case 1047:
-+			case 1047: /* swap screen, clearing alternate screen */
+ 			case 47: /* swap screen buffer */
+-			case 1047: /* swap screen buffer */
++			case 1047: /* swap screen buffer, clearing alternate screen */
  				if (!allowaltscreen)
  					break;
 -				alt = IS_SET(MODE_ALTSCREEN);
@@ -932,13 +924,13 @@ index afb862b..46ba498 100644
 +				else
 +					tloaddefscreen(*args == 1047, *args == 1049);
 +				break;
- 			case 1048:
+ 			case 1048: /* save/restore cursor (like DECSC/DECRC) */
 +				if (!allowaltscreen)
-+          break;
++					break;
  				tcursor((set) ? CURSOR_SAVE : CURSOR_LOAD);
  				break;
  			case 2004: /* 2004: bracketed paste mode */
-@@ -1659,7 +1819,7 @@ void
+@@ -1681,7 +1841,7 @@ void
  csihandle(void)
  {
  	char buf[40];
@@ -947,7 +939,7 @@ index afb862b..46ba498 100644
  
  	switch (csiescseq.mode[0]) {
  	default:
-@@ -1757,20 +1917,30 @@ csihandle(void)
+@@ -1779,19 +1939,29 @@ csihandle(void)
  	case 'J': /* ED -- Clear screen */
  		switch (csiescseq.arg[0]) {
  		case 0: /* below */
@@ -960,33 +952,30 @@ index afb862b..46ba498 100644
  			}
  			break;
  		case 1: /* above */
--			if (term.c.y > 1)
+ 			if (term.c.y > 0)
 -				tclearregion(0, 0, term.col-1, term.c.y-1);
 -			tclearregion(0, term.c.y, term.c.x, term.c.y);
-+			if (term.c.y >= 1)
 +				tclearregion(0, 0, term.col-1, term.c.y-1, 1);
 +			tclearregion(0, term.c.y, term.c.x, term.c.y, 1);
  			break;
  		case 2: /* all */
 -			tclearregion(0, 0, term.col-1, term.row-1);
--			break;
 +			if (IS_SET(MODE_ALTSCREEN)) {
-+  			tclearregion(0, 0, term.col-1, term.row-1, 1);
-+  			break;
-+      }
++				tclearregion(0, 0, term.col-1, term.row-1, 1);
++				break;
++			}
 +			/* vte does this:
 +			tscrollup(0, term.row-1, term.row, SCROLL_SAVEHIST); */
-+      
++
 +			/* alacritty does this: */
 +			for (n = term.row-1; n >= 0 && tlinelen(term.line[n]) == 0; n--);
 +			if (n >= 0)
 +				tscrollup(0, term.row-1, n+1, SCROLL_SAVEHIST);
 +			tscrollup(0, term.row-1, term.row-n-1, SCROLL_NOSAVEHIST);
-+      break;
+ 			break;
  		default:
  			goto unknown;
- 		}
-@@ -1778,24 +1948,24 @@ csihandle(void)
+@@ -1800,25 +1970,25 @@ csihandle(void)
  	case 'K': /* EL -- Clear line */
  		switch (csiescseq.arg[0]) {
  		case 0: /* right */
@@ -1005,6 +994,7 @@ index afb862b..46ba498 100644
  		}
  		break;
  	case 'S': /* SU -- Scroll <n> line up */
+ 		if (csiescseq.priv) break;
  		DEFAULT(csiescseq.arg[0], 1);
 -		tscrollup(term.top, csiescseq.arg[0], 0);
 +		/* xterm, urxvt, alacritty save this in history */
@@ -1017,7 +1007,7 @@ index afb862b..46ba498 100644
  		break;
  	case 'L': /* IL -- Insert <n> blank lines */
  		DEFAULT(csiescseq.arg[0], 1);
-@@ -1809,9 +1979,11 @@ csihandle(void)
+@@ -1832,9 +2002,11 @@ csihandle(void)
  		tdeleteline(csiescseq.arg[0]);
  		break;
  	case 'X': /* ECH -- Erase <n> char */
@@ -1031,7 +1021,7 @@ index afb862b..46ba498 100644
  		break;
  	case 'P': /* DCH -- Delete <n> char */
  		DEFAULT(csiescseq.arg[0], 1);
-@@ -1837,9 +2009,9 @@ csihandle(void)
+@@ -1860,9 +2032,9 @@ csihandle(void)
  			ttywrite("\033[0n", sizeof("\033[0n") - 1, 0);
  			break;
  		case 6: /* Report Cursor Position (CPR) "<row>;<column>R" */
@@ -1043,7 +1033,7 @@ index afb862b..46ba498 100644
  			break;
  		default:
  			goto unknown;
-@@ -2137,16 +2309,8 @@ tdumpsel(void)
+@@ -2177,16 +2349,8 @@ tdumpsel(void)
  void
  tdumpline(int n)
  {
@@ -1058,11 +1048,11 @@ index afb862b..46ba498 100644
 -	}
 -	tprinter("\n", 1);
 +	char str[(term.col + 1) * UTF_SIZ];
-+  tprinter(str, tgetline(str, &term.line[n][0]));
++	tprinter(str, tgetline(str, &term.line[n][0]));
  }
  
  void
-@@ -2367,7 +2531,7 @@ eschandle(uchar ascii)
+@@ -2407,7 +2571,7 @@ eschandle(uchar ascii)
  		return 0;
  	case 'D': /* IND -- Linefeed */
  		if (term.c.y == term.bot) {
@@ -1071,7 +1061,7 @@ index afb862b..46ba498 100644
  		} else {
  			tmoveto(term.c.x, term.c.y+1);
  		}
-@@ -2380,7 +2544,7 @@ eschandle(uchar ascii)
+@@ -2420,7 +2584,7 @@ eschandle(uchar ascii)
  		break;
  	case 'M': /* RI -- Reverse index */
  		if (term.c.y == term.top) {
@@ -1080,7 +1070,7 @@ index afb862b..46ba498 100644
  		} else {
  			tmoveto(term.c.x, term.c.y-1);
  		}
-@@ -2523,7 +2687,8 @@ check_control_code:
+@@ -2565,7 +2729,8 @@ check_control_code:
  		 */
  		return;
  	}
@@ -1090,7 +1080,7 @@ index afb862b..46ba498 100644
  		selclear();
  
  	gp = &term.line[term.c.y][term.c.x];
-@@ -2558,6 +2723,7 @@ check_control_code:
+@@ -2605,6 +2770,7 @@ check_control_code:
  	if (term.c.x+width < term.col) {
  		tmoveto(term.c.x+width, term.c.y);
  	} else {
@@ -1098,7 +1088,7 @@ index afb862b..46ba498 100644
  		term.c.state |= CURSOR_WRAPNEXT;
  	}
  }
-@@ -2595,93 +2761,275 @@ twrite(const char *buf, int buflen, int show_ctrl)
+@@ -2642,93 +2808,275 @@ twrite(const char *buf, int buflen, int show_ctrl)
  }
  
  void
@@ -1169,7 +1159,7 @@ index afb862b..46ba498 100644
 +			ox = 0, oy++, nx = 0;
 +		} else/* if (col - nx < len - ox) */ {
 +			memcpy(&buf[ny][nx], &line[ox], (col-nx) * sizeof(Glyph));
-+    	ox += col - nx;
++			ox += col - nx;
 +			buf[ny][col - 1].mode |= ATTR_WRAP;
 +			nx = 0;
 +		}
@@ -1223,13 +1213,13 @@ index afb862b..46ba498 100644
  		free(term.line[i]);
 -		free(term.alt[i]);
 +		term.line[i] = buf[ny];
-+	}
+ 	}
 +	/* fill lines in history buffer and update term.histf */
 +	for (/*i = -1 */; ny >= 0 && i >= -HISTSIZE; i--, ny--) {
 +		j = (term.histi + i + 1 + HISTSIZE) % HISTSIZE;
 +		free(term.hist[j]);
 +		term.hist[j] = buf[ny];
- 	}
++	}
 +	term.histf = -i - 1;
 +	term.scr = MIN(term.scr, term.histf);
 +	/* resize rest of the history lines */
@@ -1278,13 +1268,13 @@ index afb862b..46ba498 100644
 +		temp = term.line[i];
 +		term.line[i] = term.line[i-n];
 +		term.line[i-n] = temp;
- 	}
++	}
 +	for (/*i = n - 1 */; i >= 0; i--) {
 +		temp = term.line[i];
 +		term.line[i] = term.hist[term.histi];
 +		term.hist[term.histi] = temp;
 +		term.histi = (term.histi - 1 + HISTSIZE) % HISTSIZE;
-+	}
+ 	}
 +	term.c.y += n;
 +	term.histf -= n;
 +	if ((i = term.scr - n) >= 0) {
@@ -1392,8 +1382,7 @@ index afb862b..46ba498 100644
 +	if (term.col == col && term.row == row) {
 +		tfulldirt();
 +		return;
- 	}
--	term.c = c;
++	}
 +	if (sel.alt)
 +		selremove();
 +	/* slide screen up if otherwise cursor would get out of the screen */
@@ -1413,7 +1402,8 @@ index afb862b..46ba498 100644
 +		term.line[i] = xrealloc(term.line[i], col * sizeof(Glyph));
 +		for (j = term.col; j < col; j++)
 +			tclearglyph(&term.line[i][j], 0);
-+	}
+ 	}
+-	term.c = c;
 +	/* allocate any new rows */
 +	for (/*i = MIN(row, term.row) */; i < row; i++) {
 +		term.line[i] = xmalloc(col * sizeof(Glyph));
@@ -1436,7 +1426,7 @@ index afb862b..46ba498 100644
  }
  
  void
-@@ -2721,9 +3069,8 @@ draw(void)
+@@ -2768,9 +3116,8 @@ draw(void)
  		cx--;
  
  	drawregion(0, 0, term.col, term.row);
@@ -1449,7 +1439,7 @@ index afb862b..46ba498 100644
  	term.ocy = term.c.y;
  	xfinishdraw();
 diff --git a/st.h b/st.h
-index 818a6f8..514ec08 100644
+index f6bd3b4..513c2e7 100644
 --- a/st.h
 +++ b/st.h
 @@ -22,18 +22,20 @@
@@ -1485,7 +1475,7 @@ index 818a6f8..514ec08 100644
  	ATTR_BOLD_FAINT = ATTR_BOLD | ATTR_FAINT,
  };
  
-@@ -90,6 +92,7 @@ void toggleprinter(const Arg *);
+@@ -91,6 +93,7 @@ void toggleprinter(const Arg *);
  
  int tattrset(int);
  void tnew(int, int);
@@ -1493,6 +1483,3 @@ index 818a6f8..514ec08 100644
  void tresize(int, int);
  void tsetdirtattr(int);
  void ttyhangup(void);
--- 
-2.40.1
-

@@ -5,11 +5,11 @@ Subject: [PATCH] fix xresources with signal reloading removing arg.h and st.h
  & remove unneccesary xresources variables(?)
 
 ---
- x.c | 115 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- 1 file changed, 115 insertions(+)
+ x.c | 117 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 117 insertions(+)
 
 diff --git a/x.c b/x.c
-index 2a3bd38..e8fe7ad 100644
+index 4309391..8d22a74 100644
 --- a/x.c
 +++ b/x.c
 @@ -14,6 +14,7 @@
@@ -20,7 +20,7 @@ index 2a3bd38..e8fe7ad 100644
  
  char *argv0;
  #include "arg.h"
-@@ -2011,6 +2012,120 @@ run(void)
+@@ -2082,6 +2083,120 @@ run(void)
  	}
  }
  
@@ -141,7 +141,7 @@ index 2a3bd38..e8fe7ad 100644
  void
  usage(void)
  {
-@@ -2084,6 +2197,8 @@ run:
+@@ -2159,6 +2274,8 @@ run:
  
  	setlocale(LC_CTYPE, "");
  	XSetLocaleModifiers("");
@@ -150,6 +150,3 @@ index 2a3bd38..e8fe7ad 100644
  	cols = MAX(cols, 1);
  	rows = MAX(rows, 1);
  	tnew(cols, rows);
--- 
-2.35.1
-

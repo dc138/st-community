@@ -8,7 +8,7 @@ Subject: [PATCH] st-patched: config
  1 file changed, 5 insertions(+), 5 deletions(-)
 
 diff --git a/config.def.h b/config.def.h
-index ec5a6c0..5e68228 100644
+index 9702df7..f9423ba 100644
 --- a/config.def.h
 +++ b/config.def.h
 @@ -6,7 +6,7 @@
@@ -41,7 +41,7 @@ index ec5a6c0..5e68228 100644
  /* braille (U28XX):  1: render as adjacent "pixels",  0: use font */
  const int boxdraw_braille = 0;
 @@ -112,7 +112,7 @@ char *termname = "st-256color";
- unsigned int tabspaces = 8;
+ unsigned int tabspaces = 8; /* must be > 0 */
  
  /* bg opacity */
 -float alpha = 0.8;
@@ -49,6 +49,3 @@ index ec5a6c0..5e68228 100644
  
  /* Terminal colors (16 first used in escape sequence) */
  static const char *colorname[] = {
--- 
-2.43.0
-

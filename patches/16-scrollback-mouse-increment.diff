@@ -8,10 +8,10 @@ Subject: [st] [patch] Exposed variable to easily change mouse scroll increment.
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/config.def.h b/config.def.h
-index ad20c4c..47e4b66 100644
+index d2745d0..3b99299 100644
 --- a/config.def.h
 +++ b/config.def.h
-@@ -187,10 +189,11 @@ static uint forcemousemod = ShiftMask;
+@@ -189,10 +189,11 @@ static uint forcemousemod = ShiftMask;
   * Internal mouse shortcuts.
   * Beware that overloading Button1 will disable the selection.
   */
@@ -25,5 +25,3 @@ index ad20c4c..47e4b66 100644
  	{ XK_ANY_MOD,           Button2, selpaste,       {.i = 0},      1 },
  	{ ShiftMask,            Button4, ttysend,        {.s = "\033[5;2~"} },
  	{ XK_ANY_MOD,           Button4, ttysend,        {.s = "\031"} },
---
-2.22.0

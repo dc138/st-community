@@ -1,8 +1,8 @@
 diff --git a/config.def.h b/config.def.h
-index 6f05dce..7ae1b92 100644
+index 506c329..73ed4d1 100644
 --- a/config.def.h
 +++ b/config.def.h
-@@ -470,3 +470,27 @@ static char ascii_printable[] =
+@@ -500,3 +500,27 @@ static char ascii_printable[] =
  	" !\"#$%&'()*+,-./0123456789:;<=>?"
  	"@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
  	"`abcdefghijklmnopqrstuvwxyz{|}~";
@@ -31,7 +31,7 @@ index 6f05dce..7ae1b92 100644
 +// Active style
 +#define UNDERCURL_STYLE UNDERCURL_SPIKY
 diff --git a/st.c b/st.c
-index 76b7e0d..542ab3a 100644
+index 1502fd1..11cdc2c 100644
 --- a/st.c
 +++ b/st.c
 @@ -33,6 +33,7 @@
@@ -41,8 +41,8 @@ index 76b7e0d..542ab3a 100644
 +#define CAR_PER_ARG   4
  #define STR_BUF_SIZ   ESC_BUF_SIZ
  #define STR_ARG_SIZ   ESC_ARG_SIZ
- 
-@@ -139,6 +140,7 @@ typedef struct {
+ #define HISTSIZE      2000
+@@ -167,6 +168,7 @@ typedef struct {
  	int arg[ESC_ARG_SIZ];
  	int narg;              /* nb of args */
  	char mode[2];
@@ -50,15 +50,15 @@ index 76b7e0d..542ab3a 100644
  } CSIEscape;
  
  /* STR Escape sequence structs */
-@@ -159,6 +161,7 @@ static void ttywriteraw(const char *, size_t);
+@@ -192,6 +194,7 @@ static void ttywriteraw(const char *, size_t);
  
  static void csidump(void);
  static void csihandle(void);
 +static void readcolonargs(char **, int, int[][CAR_PER_ARG]);
  static void csiparse(void);
  static void csireset(void);
- static int eschandle(uchar);
-@@ -1131,6 +1134,28 @@ tnewline(int first_col)
+ static void osc_color_response(int, int, int);
+@@ -1402,12 +1405,33 @@ tnewline(int first_col)
  	tmoveto(first_col ? 0 : term.c.x, y);
  }
  
@@ -87,15 +87,25 @@ index 76b7e0d..542ab3a 100644
  void
  csiparse(void)
  {
-@@ -1153,6 +1178,7 @@ csiparse(void)
+ 	char *p = csiescseq.buf, *np;
+ 	long int v;
+-	int sep = ';'; /* colon or semi-colon, but not both */
+ 
+ 	csiescseq.narg = 0;
+ 	if (*p == '?') {
+@@ -1425,9 +1449,8 @@ csiparse(void)
  			v = -1;
  		csiescseq.arg[csiescseq.narg++] = v;
  		p = np;
+-		if (sep == ';' && *p == ':')
+-			sep = ':'; /* allow override to colon once */
+-		if (*p != sep || csiescseq.narg == ESC_ARG_SIZ)
 +		readcolonargs(&p, csiescseq.narg-1, csiescseq.carg);
- 		if (*p != ';' || csiescseq.narg == ESC_ARG_SIZ)
++		if (*p != ';' || csiescseq.narg == ESC_ARG_SIZ)
  			break;
  		p++;
-@@ -1369,6 +1395,10 @@ tsetattr(int *attr, int l)
+ 	}
+@@ -1652,6 +1675,10 @@ tsetattr(const int *attr, int l)
  				ATTR_STRUCK     );
  			term.c.attr.fg = defaultfg;
  			term.c.attr.bg = defaultbg;
@@ -106,7 +116,7 @@ index 76b7e0d..542ab3a 100644
  			break;
  		case 1:
  			term.c.attr.mode |= ATTR_BOLD;
-@@ -1380,7 +1410,14 @@ tsetattr(int *attr, int l)
+@@ -1663,7 +1690,14 @@ tsetattr(const int *attr, int l)
  			term.c.attr.mode |= ATTR_ITALIC;
  			break;
  		case 4:
@@ -122,11 +132,14 @@ index 76b7e0d..542ab3a 100644
  			break;
  		case 5: /* slow blink */
  			/* FALLTHROUGH */
-@@ -1431,6 +1468,18 @@ tsetattr(int *attr, int l)
- 		case 49:
+@@ -1715,10 +1749,16 @@ tsetattr(const int *attr, int l)
  			term.c.attr.bg = defaultbg;
  			break;
-+		case 58:
+ 		case 58:
+-			/* This starts a sequence to change the color of
+-			 * "underline" pixels. We don't support that and
+-			 * instead eat up a following "5;n" or "2;r;g;b". */
+-			tdefcolor(attr, &i, l);
 +			term.c.attr.ucolor[0] = csiescseq.carg[i][1];
 +			term.c.attr.ucolor[1] = csiescseq.carg[i][2];
 +			term.c.attr.ucolor[2] = csiescseq.carg[i][3];
@@ -137,23 +150,22 @@ index 76b7e0d..542ab3a 100644
 +			term.c.attr.ucolor[1] = -1;
 +			term.c.attr.ucolor[2] = -1;
 +			term.c.attr.mode ^= ATTR_DIRTYUNDERLINE;
-+			break;
+ 			break;
  		default:
  			if (BETWEEN(attr[i], 30, 37)) {
- 				term.c.attr.fg = attr[i] - 30;
 diff --git a/st.h b/st.h
-index 3d351b6..95bdcbd 100644
+index 1403b94..eacaa07 100644
 --- a/st.h
 +++ b/st.h
-@@ -34,6 +34,7 @@ enum glyph_attribute {
- 	ATTR_WIDE       = 1 << 9,
- 	ATTR_WDUMMY     = 1 << 10,
+@@ -38,6 +38,7 @@ enum glyph_attribute {
+ 	ATTR_SELECTED   = 1 << 12,
+ 	ATTR_BOXDRAW    = 1 << 13,
  	ATTR_BOLD_FAINT = ATTR_BOLD | ATTR_FAINT,
 +	ATTR_DIRTYUNDERLINE = 1 << 15,
  };
  
  enum selection_mode {
-@@ -65,6 +66,8 @@ typedef struct {
+@@ -69,6 +70,8 @@ typedef struct {
  	ushort mode;      /* attribute flags */
  	uint32_t fg;      /* foreground  */
  	uint32_t bg;      /* background  */
@@ -163,7 +175,7 @@ index 3d351b6..95bdcbd 100644
  
  typedef Glyph *Line;
 diff --git a/st.info b/st.info
-index 8201ad6..659878c 100644
+index a2123d9..0dc0786 100644
 --- a/st.info
 +++ b/st.info
 @@ -1,4 +1,5 @@
@@ -173,10 +185,10 @@ index 8201ad6..659878c 100644
  	am,
  	bce,
 diff --git a/x.c b/x.c
-index 210f184..3a0e79e 100644
+index da3c12f..cfa8444 100644
 --- a/x.c
 +++ b/x.c
-@@ -45,6 +45,14 @@ typedef struct {
+@@ -48,6 +48,14 @@ typedef struct {
  	signed char appcursor; /* application cursor */
  } Key;
  
@@ -191,7 +203,7 @@ index 210f184..3a0e79e 100644
  /* X modifiers */
  #define XK_ANY_MOD    UINT_MAX
  #define XK_NO_MOD     0
-@@ -1339,6 +1347,51 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
+@@ -1426,6 +1434,51 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
  	return numspecs;
  }
  
@@ -241,9 +253,9 @@ index 210f184..3a0e79e 100644
 +}
 +
  void
- xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y)
+ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y, int charlen)
  {
-@@ -1461,8 +1514,357 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+@@ -1551,8 +1604,357 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
  
  	/* Render underline and strikethrough. */
  	if (base.mode & ATTR_UNDERLINE) {

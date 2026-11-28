@@ -5,18 +5,16 @@ Subject: [PATCH] [st][patch][boxdraw] update to 0.8.5
 
 ---
  Makefile       |   3 +-
- boxdraw.c      | 194 ++++++++++++++++++++++++++++++++++++++++++++
- boxdraw_data.h | 214 +++++++++++++++++++++++++++++++++++++++++++++++++
- config.def.h   |  12 +++
+ boxdraw.c      | 194 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ boxdraw_data.h | 214 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ config.def.h   |  12 ++++
  st.c           |   3 +
  st.h           |  10 +++
- x.c            |  21 +++--
+ x.c            |  21 ++++--
  7 files changed, 451 insertions(+), 6 deletions(-)
- create mode 100644 boxdraw.c
- create mode 100644 boxdraw_data.h
 
 diff --git a/Makefile b/Makefile
-index 470ac86..6dfa212 100644
+index 15db421..a64b4c2 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -4,7 +4,7 @@
@@ -27,8 +25,8 @@ index 470ac86..6dfa212 100644
 +SRC = st.c x.c boxdraw.c
  OBJ = $(SRC:.c=.o)
  
- all: options st
-@@ -23,6 +23,7 @@ config.h:
+ all: st
+@@ -17,6 +17,7 @@ config.h:
  
  st.o: config.h st.h win.h
  x.o: arg.h config.h st.h win.h
@@ -457,7 +455,7 @@ index 0000000..7890500
 +	/* U+2571 - U+2573: unsupported (diagonals) */
 +};
 diff --git a/config.def.h b/config.def.h
-index 91ab8ca..7bb3ff7 100644
+index ab191c9..d37d4ae 100644
 --- a/config.def.h
 +++ b/config.def.h
 @@ -67,6 +67,18 @@ static unsigned int blinktimeout = 800;
@@ -480,10 +478,10 @@ index 91ab8ca..7bb3ff7 100644
   * bell volume. It must be a value between -100 and 100. Use 0 for disabling
   * it
 diff --git a/st.c b/st.c
-index f43cfd3..baa2bed 100644
+index c289072..ab5e396 100644
 --- a/st.c
 +++ b/st.c
-@@ -1214,6 +1214,9 @@ tsetchar(Rune u, const Glyph *attr, int x, int y)
+@@ -1228,6 +1228,9 @@ tsetchar(Rune u, const Glyph *attr, int x, int y)
  	term.dirty[y] = 1;
  	term.line[y][x] = *attr;
  	term.line[y][x].u = u;
@@ -494,7 +492,7 @@ index f43cfd3..baa2bed 100644
  
  void
 diff --git a/st.h b/st.h
-index 519b9bd..07a7c66 100644
+index fd3b0d8..808f5f7 100644
 --- a/st.h
 +++ b/st.h
 @@ -33,6 +33,7 @@ enum glyph_attribute {
@@ -505,9 +503,9 @@ index 519b9bd..07a7c66 100644
  	ATTR_BOLD_FAINT = ATTR_BOLD | ATTR_FAINT,
  };
  
-@@ -113,6 +114,14 @@ char *xstrdup(const char *);
- 
- int xgetcolor(int x, unsigned char *r, unsigned char *g, unsigned char *b);
+@@ -111,6 +112,14 @@ void *xmalloc(size_t);
+ void *xrealloc(void *, size_t);
+ char *xstrdup(const char *);
  
 +int isboxdraw(Rune);
 +ushort boxdrawindex(const Glyph *);
@@ -520,16 +518,16 @@ index 519b9bd..07a7c66 100644
  /* config.h globals */
  extern char *utmp;
  extern char *scroll;
-@@ -126,3 +135,4 @@ extern unsigned int tabspaces;
+@@ -124,3 +133,4 @@ extern unsigned int tabspaces;
  extern unsigned int defaultfg;
  extern unsigned int defaultbg;
  extern unsigned int defaultcs;
 +extern const int boxdraw, boxdraw_bold, boxdraw_braille;
 diff --git a/x.c b/x.c
-index 2a3bd38..bf6bbf9 100644
+index bd97b37..f62e479 100644
 --- a/x.c
 +++ b/x.c
-@@ -1237,6 +1237,8 @@ xinit(int cols, int rows)
+@@ -1262,6 +1262,8 @@ xinit(int cols, int rows)
  	xsel.xtarget = XInternAtom(xw.dpy, "UTF8_STRING", 0);
  	if (xsel.xtarget == None)
  		xsel.xtarget = XA_STRING;
@@ -538,7 +536,7 @@ index 2a3bd38..bf6bbf9 100644
  }
  
  int
-@@ -1283,8 +1285,13 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
+@@ -1308,8 +1310,13 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
  			yp = winy + font->ascent;
  		}
  
@@ -554,7 +552,7 @@ index 2a3bd38..bf6bbf9 100644
  		if (glyphidx) {
  			specs[numspecs].font = font->match;
  			specs[numspecs].glyph = glyphidx;
-@@ -1488,8 +1495,12 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+@@ -1513,8 +1520,12 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
  	r.width = width;
  	XftDrawSetClipRectangles(xw.draw, winx, winy, &r, 1);
  
@@ -569,7 +567,7 @@ index 2a3bd38..bf6bbf9 100644
  
  	/* Render underline and strikethrough. */
  	if (base.mode & ATTR_UNDERLINE) {
-@@ -1532,7 +1543,7 @@ xdrawcursor(int cx, int cy, Glyph g, int ox, int oy, Glyph og)
+@@ -1557,7 +1568,7 @@ xdrawcursor(int cx, int cy, Glyph g, int ox, int oy, Glyph og)
  	/*
  	 * Select the right color for the right mode.
  	 */
@@ -578,6 +576,3 @@ index 2a3bd38..bf6bbf9 100644
  
  	if (IS_SET(MODE_REVERSE)) {
  		g.mode |= ATTR_REVERSE;
--- 
-2.35.1
-
