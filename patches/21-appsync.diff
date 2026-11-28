@@ -203,10 +203,10 @@ index efab2cf..a2123d9 100644
  st| simpleterm,
  	use=st-mono,
 diff --git a/x.c b/x.c
-index a244c67..da3c12f 100644
+index e3b781f..f7433b0 100644
 --- a/x.c
 +++ b/x.c
-@@ -1981,6 +1981,9 @@ resize(XEvent *e)
+@@ -1986,6 +1986,9 @@ resize(XEvent *e)
  	cresize(e->xconfigure.width, e->xconfigure.height);
  }
  
@@ -216,7 +216,7 @@ index a244c67..da3c12f 100644
  void
  run(void)
  {
-@@ -2015,7 +2018,7 @@ run(void)
+@@ -2034,7 +2037,7 @@ run(void)
  		FD_SET(ttyfd, &rfd);
  		FD_SET(xfd, &rfd);
  
@@ -225,7 +225,7 @@ index a244c67..da3c12f 100644
  			timeout = 0;  /* existing events might not set xfd */
  
  		seltv.tv_sec = timeout / 1E3;
-@@ -2029,7 +2032,8 @@ run(void)
+@@ -2048,7 +2051,8 @@ run(void)
  		}
  		clock_gettime(CLOCK_MONOTONIC, &now);
  
@@ -235,7 +235,7 @@ index a244c67..da3c12f 100644
  			ttyread();
  
  		xev = 0;
-@@ -2053,7 +2057,7 @@ run(void)
+@@ -2072,7 +2076,7 @@ run(void)
  		 * maximum latency intervals during `cat huge.txt`, and perfect
  		 * sync with periodic updates from animations/key-repeats/etc.
  		 */
@@ -244,7 +244,7 @@ index a244c67..da3c12f 100644
  			if (!drawing) {
  				trigger = now;
  				drawing = 1;
-@@ -2064,6 +2068,18 @@ run(void)
+@@ -2083,6 +2087,18 @@ run(void)
  				continue;  /* we have time, try to find idle */
  		}
  

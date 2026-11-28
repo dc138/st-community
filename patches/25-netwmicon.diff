@@ -72,7 +72,7 @@ index db1615c..8b6769e 100644
  #define MIN(a, b)		((a) < (b) ? (a) : (b))
  #define MAX(a, b)		((a) < (b) ? (b) : (a))
 diff --git a/x.c b/x.c
-index 7d5569b..f80f438 100644
+index b580621..9dbba05 100644
 --- a/x.c
 +++ b/x.c
 @@ -105,7 +105,7 @@ typedef struct {
@@ -84,7 +84,7 @@ index 7d5569b..f80f438 100644
  	struct {
  		XIM xim;
  		XIC xic;
-@@ -1263,6 +1263,41 @@ xinit(int cols, int rows)
+@@ -1268,6 +1268,41 @@ xinit(int cols, int rows)
  	xw.netwmiconname = XInternAtom(xw.dpy, "_NET_WM_ICON_NAME", False);
  	XSetWMProtocols(xw.dpy, xw.win, &xw.wmdeletewin, 1);
  

@@ -185,7 +185,7 @@ index a2123d9..0dc0786 100644
  	am,
  	bce,
 diff --git a/x.c b/x.c
-index da3c12f..cfa8444 100644
+index f7433b0..8d9c8dc 100644
 --- a/x.c
 +++ b/x.c
 @@ -48,6 +48,14 @@ typedef struct {
@@ -203,7 +203,7 @@ index da3c12f..cfa8444 100644
  /* X modifiers */
  #define XK_ANY_MOD    UINT_MAX
  #define XK_NO_MOD     0
-@@ -1426,6 +1434,51 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
+@@ -1431,6 +1439,51 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
  	return numspecs;
  }
  
@@ -255,7 +255,7 @@ index da3c12f..cfa8444 100644
  void
  xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y, int charlen)
  {
-@@ -1551,8 +1604,357 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+@@ -1556,8 +1609,357 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
  
  	/* Render underline and strikethrough. */
  	if (base.mode & ATTR_UNDERLINE) {

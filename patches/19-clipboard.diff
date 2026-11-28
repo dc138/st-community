@@ -1,8 +1,8 @@
 diff --git a/x.c b/x.c
-index 8d22a74..a244c67 100644
+index 2698fc0..e3b781f 100644
 --- a/x.c
 +++ b/x.c
-@@ -692,6 +692,7 @@ setsel(char *str, Time t)
+@@ -697,6 +697,7 @@ setsel(char *str, Time t)
  	XSetSelectionOwner(xw.dpy, XA_PRIMARY, xw.win, t);
  	if (XGetSelectionOwner(xw.dpy, XA_PRIMARY) != xw.win)
  		selclear();

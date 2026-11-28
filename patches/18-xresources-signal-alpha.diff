@@ -5,11 +5,11 @@ Subject: [PATCH] fix xresources with signal reloading removing arg.h and st.h
  & remove unneccesary xresources variables(?)
 
 ---
- x.c | 117 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- 1 file changed, 117 insertions(+)
+ x.c | 170 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 167 insertions(+), 3 deletions(-)
 
 diff --git a/x.c b/x.c
-index 4309391..8d22a74 100644
+index 4309391..2698fc0 100644
 --- a/x.c
 +++ b/x.c
 @@ -14,6 +14,7 @@
@@ -20,7 +20,71 @@ index 4309391..8d22a74 100644
  
  char *argv0;
  #include "arg.h"
-@@ -2082,6 +2083,120 @@ run(void)
+@@ -192,6 +193,9 @@ static int match(uint, uint);
+ 
+ static void run(void);
+ static void usage(void);
++static void xrdb_load(void);
++static void reload(void);
++static void sigusr1(int);
+ 
+ static void (*handler[LASTEvent])(XEvent *) = {
+ 	[KeyPress] = kpress,
+@@ -247,6 +251,7 @@ static char *usedfont = NULL;
+ static double usedfontsize = 0;
+ static double defaultfontsize = 0;
+ 
++static char *opt_alpha = NULL;
+ static char *opt_class = NULL;
+ static char **opt_cmd  = NULL;
+ static char *opt_embed = NULL;
+@@ -257,6 +262,7 @@ static char *opt_name  = NULL;
+ static char *opt_title = NULL;
+ 
+ static uint buttons; /* bit field of pressed buttons */
++static volatile sig_atomic_t reloadpending = 0; /* set by SIGUSR1 */
+ 
+ void
+ clipcopy(const Arg *dummy)
+@@ -1988,6 +1994,7 @@ run(void)
+ 	int xfd = XConnectionNumber(xw.dpy), ttyfd, xev, drawing;
+ 	struct timespec seltv, *tv, now, lastblink, trigger;
+ 	double timeout;
++	sigset_t usr1mask, origmask;
+ 
+ 	/* Waiting for window mapping */
+ 	do {
+@@ -2008,7 +2015,20 @@ run(void)
+ 	ttyfd = ttynew(opt_line, shell, opt_io, opt_cmd);
+ 	cresize(w, h);
+ 
++	/*
++	 * SIGUSR1 is only delivered while waiting in pselect(), so a reload
++	 * request can't be missed between checking the flag and waiting.
++	 */
++	sigemptyset(&usr1mask);
++	sigaddset(&usr1mask, SIGUSR1);
++	sigprocmask(SIG_BLOCK, &usr1mask, &origmask);
++
+ 	for (timeout = -1, drawing = 0, lastblink = (struct timespec){0};;) {
++		if (reloadpending) {
++			reloadpending = 0;
++			reload();
++		}
++
+ 		FD_ZERO(&rfd);
+ 		FD_SET(ttyfd, &rfd);
+ 		FD_SET(xfd, &rfd);
+@@ -2020,7 +2040,7 @@ run(void)
+ 		seltv.tv_nsec = 1E6 * (timeout - 1E3 * seltv.tv_sec);
+ 		tv = timeout >= 0 ? &seltv : NULL;
+ 
+-		if (pselect(MAX(xfd, ttyfd)+1, &rfd, NULL, NULL, tv, NULL) < 0) {
++		if (pselect(MAX(xfd, ttyfd)+1, &rfd, NULL, NULL, tv, &origmask) < 0) {
+ 			if (errno == EINTR)
+ 				continue;
+ 			die("select failed: %s\n", strerror(errno));
+@@ -2082,6 +2102,143 @@ run(void)
  	}
  }
  
@@ -49,6 +113,8 @@ index 4309391..8d22a74 100644
 +void
 +xrdb_load(void)
 +{
++	/* indexes from config.h, the ones below may be changed */
++	static unsigned int cfgcs = UINT_MAX, cfgrcs;
 +	/* XXX */
 +	char *xrm;
 +	char *type;
@@ -58,6 +124,10 @@ index 4309391..8d22a74 100644
 +
 +	if(!(dpy = XOpenDisplay(NULL)))
 +		die("Can't open display\n");
++
++	if (cfgcs == UINT_MAX)
++		cfgcs = defaultcs, cfgrcs = defaultrcs;
++	defaultcs = cfgcs, defaultrcs = cfgrcs;
 +
 +	XrmInitialize();
 +	xrm = XResourceManagerString(dpy);
@@ -113,40 +183,80 @@ index 4309391..8d22a74 100644
 +		XRESOURCE_LOAD_FLOAT("cwscale", cwscale);
 +		XRESOURCE_LOAD_FLOAT("chscale", chscale);
 +	}
-+	XFlush(dpy);
++	/* the database is independent of the display connection */
++	XCloseDisplay(dpy);
++
++	/* command line options take precedence */
++	if (opt_alpha)
++		alpha = strtof(opt_alpha, NULL);
++	LIMIT(alpha, 0.0, 1.0);
 +}
 +
 +void
-+reload(int sig)
++sigusr1(int sig)
++{
++	/* only async-signal-safe work here, reload() runs from run() */
++	reloadpending = 1;
++}
++
++void
++reload(void)
 +{
 +	xrdb_load();
 +
 +	/* colors, fonts */
 +	xloadcols();
 +	xunloadfonts();
-+	xloadfonts(font, 0);
++	usedfont = (opt_font == NULL)? font : opt_font;
++	xloadfonts(usedfont, 0);
 +
 +	/* pretend the window just got resized */
 +	cresize(win.w, win.h);
++	xhints();
 +
 +	redraw();
 +
-+	/* triggers re-render if we're visible. */
-+	ttywrite("\033[O", 3, 1);
-+
-+	signal(SIGUSR1, reload);
++	/* make applications tracking focus re-render */
++	if (IS_SET(MODE_FOCUS)) {
++		ttywrite("\033[O", 3, 0);
++		if (IS_SET(MODE_FOCUSED))
++			ttywrite("\033[I", 3, 0);
++	}
 +}
 +
 +
  void
  usage(void)
  {
-@@ -2159,6 +2274,8 @@ run:
+@@ -2098,6 +2255,8 @@ usage(void)
+ int
+ main(int argc, char *argv[])
+ {
++	struct sigaction sa;
++
+ 	xw.l = xw.t = 0;
+ 	xw.isfixed = False;
+ 	xsetcursor(cursorshape);
+@@ -2107,8 +2266,7 @@ main(int argc, char *argv[])
+ 		allowaltscreen = 0;
+ 		break;
+ 	case 'A':
+-		alpha = strtof(EARGF(usage()), NULL);
+-		LIMIT(alpha, 0.0, 1.0);
++		opt_alpha = EARGF(usage());
+ 		break;
+ 	case 'c':
+ 		opt_class = EARGF(usage());
+@@ -2159,6 +2317,12 @@ run:
  
  	setlocale(LC_CTYPE, "");
  	XSetLocaleModifiers("");
 +	xrdb_load();
-+	signal(SIGUSR1, reload);
++	/* not signal(), it may reset the handler after the first signal */
++	sa.sa_handler = sigusr1;
++	sa.sa_flags = SA_RESTART;
++	sigemptyset(&sa.sa_mask);
++	sigaction(SIGUSR1, &sa, NULL);
  	cols = MAX(cols, 1);
  	rows = MAX(rows, 1);
  	tnew(cols, rows);
