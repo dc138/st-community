@@ -6,10 +6,9 @@ Subject: [PATCH] Set _NET_WM_ICON with a png-image
 ---
  Makefile  |   3 +++
  config.mk |   6 ++++--
- st.h      |   2 ++
  st.png    | Bin 0 -> 11039 bytes
- x.c       |  37 ++++++++++++++++++++++++++++++++++++-
- 5 files changed, 45 insertions(+), 3 deletions(-)
+ x.c       |  42 +++++++++++++++++++++++++++++++++++++++++-
+ 4 files changed, 48 insertions(+), 3 deletions(-)
 
 diff --git a/Makefile b/Makefile
 index 842dbfe..bbaa540 100644
@@ -58,24 +57,19 @@ index 34b139b..2923578 100644
  STCFLAGS = $(INCS) $(STCPPFLAGS) $(CPPFLAGS) $(CFLAGS)
  STLDFLAGS = $(LIBS) $(LDFLAGS)
  
-diff --git a/st.h b/st.h
-index 49b225d..263b47c 100644
---- a/st.h
-+++ b/st.h
-@@ -3,6 +3,8 @@
- #include <stdint.h>
- #include <sys/types.h>
- 
-+#include <gd.h>
-+
- /* macros */
- #define MIN(a, b)		((a) < (b) ? (a) : (b))
- #define MAX(a, b)		((a) < (b) ? (b) : (a))
 diff --git a/x.c b/x.c
-index 039f609..9d5fa58 100644
+index 039f609..f902972 100644
 --- a/x.c
 +++ b/x.c
-@@ -105,7 +105,7 @@ typedef struct {
+@@ -16,6 +16,7 @@
+ #include <X11/Xft/Xft.h>
+ #include <X11/XKBlib.h>
+ #include <X11/Xresource.h>
++#include <gd.h>
+ 
+ char *argv0;
+ #include "arg.h"
+@@ -105,7 +106,7 @@ typedef struct {
  	Window win;
  	Drawable buf;
  	GlyphFontSpec *specbuf; /* font spec buffer used for rendering */
@@ -84,21 +78,25 @@ index 039f609..9d5fa58 100644
  	struct {
  		XIM xim;
  		XIC xic;
-@@ -1268,6 +1268,41 @@ xinit(int cols, int rows)
+@@ -1268,6 +1269,45 @@ xinit(int cols, int rows)
  	xw.netwmiconname = XInternAtom(xw.dpy, "_NET_WM_ICON_NAME", False);
  	XSetWMProtocols(xw.dpy, xw.win, &xw.wmdeletewin, 1);
  
 +	/* use a png-image to set _NET_WM_ICON */
 +	FILE* file = fopen(ICON, "r");
++	gdImagePtr icon_rgba = NULL;
 +	if (file) {
 +		/* load image in rgba-format */
-+		const gdImagePtr icon_rgba = gdImageCreateFromPng(file);
++		icon_rgba = gdImageCreateFromPng(file);
 +		fclose(file);
++	}
++	if (icon_rgba) {
 +		/* declare icon-variable which will store the image in argb-format */
 +		const int width  = gdImageSX(icon_rgba);
 +		const int height = gdImageSY(icon_rgba);
 +		const int icon_n = width * height + 2;
-+		long icon_argb[icon_n];
++		/* format 32 properties are passed as arrays of long */
++		long *icon_argb = xmalloc(icon_n * sizeof(long));
 +		/* set width and height of the icon */
 +		int i = 0;
 +		icon_argb[i++] = width;
@@ -107,13 +105,12 @@ index 039f609..9d5fa58 100644
 +		for (int y = 0; y < height; y++) {
 +			for (int x = 0; x < width; x++) {
 +				const int pixel_rgba = gdImageGetPixel(icon_rgba, x, y);
-+				unsigned char *pixel_argb = (unsigned char *) &icon_argb[i++];
-+				pixel_argb[0] = gdImageBlue(icon_rgba, pixel_rgba);
-+				pixel_argb[1] = gdImageGreen(icon_rgba, pixel_rgba);
-+				pixel_argb[2] = gdImageRed(icon_rgba, pixel_rgba);
-+				/* scale alpha from 0-127 to 0-255 */
-+				const unsigned char alpha = 127 - gdImageAlpha(icon_rgba, pixel_rgba);
-+				pixel_argb[3] = alpha == 127 ? 255 : alpha * 2;
++				/* scale alpha from 0-127 (transparent) to 255-0 */
++				const unsigned long a = 127 - gdImageAlpha(icon_rgba, pixel_rgba);
++				icon_argb[i++] = (a == 127 ? 255 : a * 2) << 24 |
++					(unsigned long)gdImageRed(icon_rgba, pixel_rgba) << 16 |
++					(unsigned long)gdImageGreen(icon_rgba, pixel_rgba) << 8 |
++					(unsigned long)gdImageBlue(icon_rgba, pixel_rgba);
 +			}
 +		}
 +		gdImageDestroy(icon_rgba);
@@ -121,6 +118,7 @@ index 039f609..9d5fa58 100644
 +		xw.netwmicon = XInternAtom(xw.dpy, "_NET_WM_ICON", False);
 +		XChangeProperty(xw.dpy, xw.win, xw.netwmicon, XA_CARDINAL, 32,
 +				PropModeReplace, (uchar *) icon_argb, icon_n);
++		free(icon_argb);
 +	}
 +
  	xw.netwmpid = XInternAtom(xw.dpy, "_NET_WM_PID", False);
