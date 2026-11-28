@@ -1,21 +1,24 @@
-Subject: [PATCH] wide glyph overflow
+Subject: [PATCH] glyph overflow
 
-Some fonts draw symbols wider than their cell, e.g. ● ✓ → in Iosevka and its
-Nerd Font Mono variant, and st clips them to the cell. Draw each line in two
-passes, backgrounds first, and let such a glyph overflow into the next cell
-only if that cell is blank, like WezTerm's allow_square_glyphs_to_overflow_width
-default. Otherwise it is clipped to its own cell, instead of overlapping the
-next character.
+st clips glyphs to the run of cells they belong to, and the next run's
+background paints over anything left outside it. This cuts off the slanted top
+of italic letters at the end of a run, so an italic d looks like an a, as well
+as symbols that some fonts draw wider than their cell, e.g. ● ✓ → in Iosevka
+and its Nerd Font Mono variant.
 
-A glyph counts as wide if it is the character's own glyph (not a ligature) and
-its outline reaches more than half a cell past its cell. Ligatures, italics
-and everything else are drawn as before.
+Draw each line in two passes, backgrounds first, and let glyphs overhang their
+run by up to a cell on each side. A wide glyph, i.e. the character's own glyph
+(not a ligature) reaching more than half a cell past its cell, overflows into
+the next cell only if that cell is blank, like WezTerm's
+allow_square_glyphs_to_overflow_width default. Otherwise it is clipped to its
+own cell, instead of overlapping the next character. The glyph under the
+cursor is still clipped to its cell.
 
 The two-pass drawing is based on the glyph_wide_support patch:
 https://st.suckless.org/patches/glyph_wide_support/
 ---
 diff --git a/x.c b/x.c
-index 2e39445..80d9159 100644
+index 2e39445..fb0e268 100644
 --- a/x.c
 +++ b/x.c
 @@ -153,10 +153,19 @@ typedef struct {
@@ -110,7 +113,7 @@ index 2e39445..80d9159 100644
  	}
  
  	/* Render underline and strikethrough. */
-@@ -2031,6 +2050,79 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+@@ -2031,6 +2050,87 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
  	XftDrawSetClip(xw.draw, 0);
  }
  
@@ -146,10 +149,12 @@ index 2e39445..80d9159 100644
 +}
 +
 +/*
-+ * Render the glyphs of a run, clipped to the run. A wide glyph, i.e. the
++ * Render the glyphs of a run. Glyphs may overhang the run by up to a cell on
++ * each side, like the slanted top of an italic d. A wide glyph, i.e. the
 + * character's own glyph (not a ligature) reaching more than half a cell past
 + * its cell(s), is clipped to its cell(s) instead, plus the next cell if that
-+ * one is blank. Leaves the clip region set to the run.
++ * one is blank. Without line, e.g. for the cursor, glyphs are clipped to the
++ * run. Leaves the clip region set to the run and its overhang.
 + */
 +void
 +xdrawglyphs(const XftGlyphFontSpec *specs, int len, Color *fg, Glyph base,
@@ -159,6 +164,12 @@ index 2e39445..80d9159 100644
 +	int span = (base.mode & ATTR_WIDE) ? 2 : 1;
 +	int i, col, next, start = 0;
 +	XRectangle run = { 0, 0, charlen * win.cw, win.ch }, r;
++
++	if (line) {
++		run.x = -win.cw;
++		run.width += 2 * win.cw;
++		XftDrawSetClipRectangles(xw.draw, winx, winy, &run, 1);
++	}
 +
 +	for (i = 0; line && i < len; i++) {
 +		col = (specs[i].x - winx + win.cw / 2) / win.cw;
@@ -190,7 +201,7 @@ index 2e39445..80d9159 100644
  void
  xdrawglyph(Glyph g, int x, int y)
  {
-@@ -2038,7 +2130,8 @@ xdrawglyph(Glyph g, int x, int y)
+@@ -2038,7 +2138,8 @@ xdrawglyph(Glyph g, int x, int y)
  	XftGlyphFontSpec spec;
  
  	numspecs = xmakeglyphfontspecs(&spec, &g, 1, x, y);
@@ -200,7 +211,7 @@ index 2e39445..80d9159 100644
  }
  
  void
-@@ -2176,34 +2269,48 @@ xstartdraw(void)
+@@ -2176,34 +2277,48 @@ xstartdraw(void)
  void
  xdrawline(Line line, int x1, int y1, int x2)
  {
