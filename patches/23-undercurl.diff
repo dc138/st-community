@@ -31,7 +31,7 @@ index 506c329..73ed4d1 100644
 +// Active style
 +#define UNDERCURL_STYLE UNDERCURL_SPIKY
 diff --git a/st.c b/st.c
-index 1502fd1..11cdc2c 100644
+index 05626b0..9de5762 100644
 --- a/st.c
 +++ b/st.c
 @@ -33,6 +33,7 @@

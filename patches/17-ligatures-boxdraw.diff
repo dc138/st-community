@@ -203,19 +203,19 @@ index 0000000..3b0ef44
 +void hbtransform(HbTransformData *, XftFont *, const Glyph *, int, int);
 +void hbcleanup(HbTransformData *);
 diff --git a/st.c b/st.c
-index 252d241..410ba41 100644
+index b1bf0f2..6ab37d2 100644
 --- a/st.c
 +++ b/st.c
-@@ -3122,7 +3122,8 @@ draw(void)
- 
- 	drawregion(0, 0, term.col, term.row);
- 	xdrawcursor(cx, term.c.y, term.line[term.c.y][cx],
--			term.ocx, term.ocy, term.line[term.ocy][term.ocx]);
-+			term.ocx, term.ocy, term.line[term.ocy][term.ocx],
-+			term.line[term.ocy], term.col);
- 	term.ocx = cx;
- 	term.ocy = term.c.y;
- 	xfinishdraw();
+@@ -3125,7 +3125,8 @@ draw(void)
+ 	/* only draw the cursor when it is not scrolled out of view */
+ 	if (cy < term.row) {
+ 		xdrawcursor(cx, cy, TLINE(cy)[cx],
+-				term.ocx, term.ocy, TLINE(term.ocy)[term.ocx]);
++				term.ocx, term.ocy, TLINE(term.ocy)[term.ocx],
++				TLINE(term.ocy), term.col);
+ 		term.ocx = cx;
+ 		term.ocy = cy;
+ 	}
 diff --git a/st.h b/st.h
 index 665cac0..e320538 100644
 --- a/st.h
