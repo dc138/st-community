@@ -24,6 +24,7 @@ Individual patches used to create it are provided in the `patches/` directory.
 - [undercurl](https://st.suckless.org/patches/undercurl/) _(modified to work with previous patches)_
 - [openclipboard](https://st.suckless.org/patches/open_copied_url/) _(modified to work with previous patches)_
 - [netwmicon](https://st.suckless.org/patches/netwmicon/) _(modified to work with previous patches)_
+- [glyph wide support](https://st.suckless.org/patches/glyph_wide_support/) _(rewritten to work with ligatures, wide glyphs only overflow into blank cells)_
 
 ## Using this build
 
@@ -137,6 +138,13 @@ If you wish to use it, you must install the modified terminfo entry for st in yo
 tic -sx st.info
 ```
 in the patched st source directly.
+
+## Wide glyphs
+
+Some fonts draw symbols wider than the cell they occupy, for example `●`, `✓` or `→` in Iosevka (including its Nerd Font Mono variant), which stock st clips to their cell.
+This build lets such a glyph overflow into the next cell, but only if that cell is blank, like WezTerm does by default.
+Otherwise the glyph is still clipped to its own cell, instead of overlapping the next character. Ligatures are not affected.
+To have these symbols always fit in a single cell, use a font variant designed for terminals, such as Iosevka Term.
 
 ## Modifying
 

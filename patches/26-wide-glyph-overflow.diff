@@ -1,0 +1,273 @@
+Subject: [PATCH] wide glyph overflow
+
+Some fonts draw symbols wider than their cell, e.g. ● ✓ → in Iosevka and its
+Nerd Font Mono variant, and st clips them to the cell. Draw each line in two
+passes, backgrounds first, and let such a glyph overflow into the next cell
+only if that cell is blank, like WezTerm's allow_square_glyphs_to_overflow_width
+default. Otherwise it is clipped to its own cell, instead of overlapping the
+next character.
+
+A glyph counts as wide if it is the character's own glyph (not a ligature) and
+its outline reaches more than half a cell past its cell. Ligatures, italics
+and everything else are drawn as before.
+
+The two-pass drawing is based on the glyph_wide_support patch:
+https://st.suckless.org/patches/glyph_wide_support/
+---
+diff --git a/x.c b/x.c
+index 2e39445..80d9159 100644
+--- a/x.c
++++ b/x.c
+@@ -153,10 +153,19 @@ typedef struct {
+ 	GC gc;
+ } DC;
+ 
++/* Drawing passes, see xdrawline() */
++enum drawing_mode {
++	DRAW_BG = 1 << 0,
++	DRAW_FG = 1 << 1,
++};
++
+ static inline ushort sixd_to_16bit(int);
+ static void xresetfontsettings(ushort mode, Font **font, int *frcflags);
+ static int xmakeglyphfontspecs(XftGlyphFontSpec *, const Glyph *, int, int, int);
+-static void xdrawglyphfontspecs(const XftGlyphFontSpec *, Glyph, int, int, int);
++static void xdrawglyphfontspecs(const XftGlyphFontSpec *, Glyph, int, int, int, int, int, const Glyph *);
++static int xglyphwide(const XftGlyphFontSpec *, int);
++static void xdrawglyphs(const XftGlyphFontSpec *, int, Color *, Glyph, int, int, int, const Glyph *);
++static void xdrawrun(Line, Glyph, int, int, int, int);
+ static void xdrawglyph(Glyph, int, int);
+ static void xclear(int, int, int, int);
+ static int xgeommasktogravity(int);
+@@ -1543,10 +1552,15 @@ static int getSlope (int x, int iPoint, int waveWidth)
+ 	return pointType;
+ }
+ 
++/*
++ * Draw the background (DRAW_BG) and/or the glyphs and decorations (DRAW_FG)
++ * of a run of charlen cells starting at column x. line is the whole line the
++ * run belongs to, or NULL to keep every glyph inside the run.
++ */
+ void
+-xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y)
++xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, int y,
++	int charlen, int dmode, const Glyph *line)
+ {
+-	int charlen = len * ((base.mode & ATTR_WIDE) ? 2 : 1);
+ 	int winx = borderpx + x * win.cw, winy = borderpx + y * win.ch,
+ 	    width = charlen * win.cw;
+ 	Color *fg, *bg, *temp, revfg, revbg, truefg, truebg;
+@@ -1635,23 +1649,28 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+ 	if (base.mode & ATTR_INVISIBLE)
+ 		fg = bg;
+ 
+-	/* Intelligent cleaning up of the borders. */
+-	if (x == 0) {
+-		xclear(0, (y == 0)? 0 : winy, borderpx,
+-			winy + win.ch +
+-			((winy + win.ch >= borderpx + win.th)? win.h : 0));
+-	}
+-	if (winx + width >= borderpx + win.tw) {
+-		xclear(winx + width, (y == 0)? 0 : winy, win.w,
+-			((winy + win.ch >= borderpx + win.th)? win.h : (winy + win.ch)));
++	if (dmode & DRAW_BG) {
++		/* Intelligent cleaning up of the borders. */
++		if (x == 0) {
++			xclear(0, (y == 0)? 0 : winy, borderpx,
++				winy + win.ch +
++				((winy + win.ch >= borderpx + win.th)? win.h : 0));
++		}
++		if (winx + width >= borderpx + win.tw) {
++			xclear(winx + width, (y == 0)? 0 : winy, win.w,
++				((winy + win.ch >= borderpx + win.th)? win.h : (winy + win.ch)));
++		}
++		if (y == 0)
++			xclear(winx, 0, winx + width, borderpx);
++		if (winy + win.ch >= borderpx + win.th)
++			xclear(winx, winy + win.ch, winx + width, win.h);
++
++		/* Clean up the region we want to draw to. */
++		XftDrawRect(xw.draw, bg, winx, winy, width, win.ch);
+ 	}
+-	if (y == 0)
+-		xclear(winx, 0, winx + width, borderpx);
+-	if (winy + win.ch >= borderpx + win.th)
+-		xclear(winx, winy + win.ch, winx + width, win.h);
+ 
+-	/* Clean up the region we want to draw to. */
+-	XftDrawRect(xw.draw, bg, winx, winy, width, win.ch);
++	if (!(dmode & DRAW_FG))
++		return;
+ 
+ 	/* Set the clip region because Xft is sometimes dirty. */
+ 	r.x = 0;
+@@ -1664,7 +1683,7 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+ 		drawboxes(winx, winy, width / len, win.ch, fg, bg, specs, len);
+ 	} else {
+ 		/* Render the glyphs. */
+-		XftDrawGlyphFontSpec(xw.draw, fg, specs, len);
++		xdrawglyphs(specs, len, fg, base, x, y, charlen, line);
+ 	}
+ 
+ 	/* Render underline and strikethrough. */
+@@ -2031,6 +2050,79 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+ 	XftDrawSetClip(xw.draw, 0);
+ }
+ 
++/*
++ * Whether a glyph reaches more than half a cell past right, the right edge of
++ * its cell(s). Hinting and LCD filtering widen the rendered glyph by a few
++ * pixels, enough for some italics to pass at small sizes, so glyphs that pass
++ * on their rendered extents are measured again on their outline.
++ */
++int
++xglyphwide(const XftGlyphFontSpec *spec, int right)
++{
++	XGlyphInfo ext;
++	FT_Face face;
++	FT_Glyph_Metrics *m;
++	int wide = 0;
++
++	XftGlyphExtents(xw.dpy, spec->font, &spec->glyph, 1, &ext);
++	if (spec->x - ext.x + ext.width <= right + win.cw / 2)
++		return 0;
++
++	if (!(face = XftLockFace(spec->font)))
++		return 0;
++	if (!FT_Load_Glyph(face, spec->glyph, FT_LOAD_NO_SCALE)) {
++		m = &face->glyph->metrics;
++		wide = spec->x + FT_MulFix(m->horiBearingX + m->width,
++		                           face->size->metrics.x_scale) / 64.0
++		       > right + win.cw / 2.0;
++	}
++	XftUnlockFace(spec->font);
++
++	return wide;
++}
++
++/*
++ * Render the glyphs of a run, clipped to the run. A wide glyph, i.e. the
++ * character's own glyph (not a ligature) reaching more than half a cell past
++ * its cell(s), is clipped to its cell(s) instead, plus the next cell if that
++ * one is blank. Leaves the clip region set to the run.
++ */
++void
++xdrawglyphs(const XftGlyphFontSpec *specs, int len, Color *fg, Glyph base,
++	int x, int y, int charlen, const Glyph *line)
++{
++	int winx = borderpx + x * win.cw, winy = borderpx + y * win.ch;
++	int span = (base.mode & ATTR_WIDE) ? 2 : 1;
++	int i, col, next, start = 0;
++	XRectangle run = { 0, 0, charlen * win.cw, win.ch }, r;
++
++	for (i = 0; line && i < len; i++) {
++		col = (specs[i].x - winx + win.cw / 2) / win.cw;
++		if (col < 0 || col >= charlen
++		    || !xglyphwide(&specs[i], winx + (col + span) * win.cw)
++		    /* Ligatures are left alone, they may span several cells. */
++		    || specs[i].glyph != XftCharIndex(xw.dpy, specs[i].font,
++		                                      line[x + col].u))
++			continue;
++
++		if (i > start)
++			XftDrawGlyphFontSpec(xw.draw, fg, &specs[start], i - start);
++		start = i + 1;
++
++		r = run;
++		r.x = col * win.cw;
++		r.width = span * win.cw;
++		next = x + col + span;
++		if (next * win.cw < win.tw && line[next].u == ' ')
++			r.width += win.cw;
++		XftDrawSetClipRectangles(xw.draw, winx, winy, &r, 1);
++		XftDrawGlyphFontSpec(xw.draw, fg, &specs[i], 1);
++		XftDrawSetClipRectangles(xw.draw, winx, winy, &run, 1);
++	}
++	if (len > start)
++		XftDrawGlyphFontSpec(xw.draw, fg, &specs[start], len - start);
++}
++
+ void
+ xdrawglyph(Glyph g, int x, int y)
+ {
+@@ -2038,7 +2130,8 @@ xdrawglyph(Glyph g, int x, int y)
+ 	XftGlyphFontSpec spec;
+ 
+ 	numspecs = xmakeglyphfontspecs(&spec, &g, 1, x, y);
+-	xdrawglyphfontspecs(&spec, g, numspecs, x, y);
++	xdrawglyphfontspecs(&spec, g, numspecs, x, y,
++		(g.mode & ATTR_WIDE) ? 2 : 1, DRAW_BG | DRAW_FG, NULL);
+ }
+ 
+ void
+@@ -2176,34 +2269,48 @@ xstartdraw(void)
+ void
+ xdrawline(Line line, int x1, int y1, int x2)
+ {
+-	int i, x, ox, numspecs;
++	int i, x, ox, dmode;
+ 	Glyph base, new;
+-	XftGlyphFontSpec *specs = xw.specbuf;
+ 
+-	i = ox = 0;
+-	for (x = x1; x < x2; x++) {
+-		new = line[x];
+-		if (new.mode == ATTR_WDUMMY)
+-			continue;
+-		if (selected(x, y1))
+-			new.mode ^= ATTR_REVERSE;
+-		if ((i > 0) && ATTRCMP(base, new)) {
+-			numspecs = xmakeglyphfontspecs(specs, &line[ox], x - ox, ox, y1);
+-			xdrawglyphfontspecs(specs, base, numspecs, ox, y1);
+-			i = 0;
+-		}
+-		if (i == 0) {
+-			ox = x;
+-			base = new;
++	/*
++	 * Draw every background before any glyph, so that a glyph overflowing
++	 * into the next cell isn't painted over by that cell's background.
++	 */
++	for (dmode = DRAW_BG; dmode <= DRAW_FG; dmode <<= 1) {
++		i = ox = 0;
++		for (x = x1; x < x2; x++) {
++			new = line[x];
++			if (new.mode == ATTR_WDUMMY)
++				continue;
++			if (selected(x, y1))
++				new.mode ^= ATTR_REVERSE;
++			if ((i > 0) && ATTRCMP(base, new)) {
++				xdrawrun(line, base, ox, x, y1, dmode);
++				i = 0;
++			}
++			if (i == 0) {
++				ox = x;
++				base = new;
++			}
++			i++;
+ 		}
+-		i++;
+-	}
+-	if (i > 0) {
+-		numspecs = xmakeglyphfontspecs(specs, &line[ox], x2 - ox, ox, y1);
+-		xdrawglyphfontspecs(specs, base, numspecs, ox, y1);
++		if (i > 0)
++			xdrawrun(line, base, ox, x2, y1, dmode);
+ 	}
+ }
+ 
++/* Draw the cells [x1, x2) of line, which all share the attributes of base. */
++void
++xdrawrun(Line line, Glyph base, int x1, int x2, int y, int dmode)
++{
++	int numspecs = 0;
++
++	/* Backgrounds don't need the glyphs, skip shaping them. */
++	if (dmode & DRAW_FG)
++		numspecs = xmakeglyphfontspecs(xw.specbuf, &line[x1], x2 - x1, x1, y);
++	xdrawglyphfontspecs(xw.specbuf, base, numspecs, x1, y, x2 - x1, dmode, line);
++}
++
+ void
+ xfinishdraw(void)
+ {
