@@ -72,7 +72,7 @@ index 3b99299..2e9f90f 100644
   * blinking timeout (set to 0 to disable blinking) for the terminal blinking
   * attribute.
 diff --git a/st.c b/st.c
-index 6ab37d2..6d33638 100644
+index 5ac6a87..8b6d34e 100644
 --- a/st.c
 +++ b/st.c
 @@ -274,6 +274,33 @@ static const uchar utfmask[UTF_SIZ + 1] = {0xC0, 0x80, 0xE0, 0xF0, 0xF8};

@@ -26,7 +26,7 @@ index 6300469..d2745d0 100644
  	{ ShiftMask,            Button4, ttysend,        {.s = "\033[5;2~"} },
  	{ XK_ANY_MOD,           Button4, ttysend,        {.s = "\031"} },
 diff --git a/st.c b/st.c
-index 725739b..b1bf0f2 100644
+index 044e9bf..48b43ac 100644
 --- a/st.c
 +++ b/st.c
 @@ -1071,6 +1071,11 @@ tsetdirtattr(int attr)
