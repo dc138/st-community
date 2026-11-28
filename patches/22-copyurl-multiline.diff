@@ -9,10 +9,10 @@ direction: top-down.
 
 This is usefull in a screen with lots of urls.
 ---
- config.def.h |   2 ++
- st.c         | 101 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- st.h         |   1 +
- 3 files changed, 104 insertions(+)
+ config.def.h |  2 ++
+ st.c         | 71 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ st.h         |  1 +
+ 3 files changed, 74 insertions(+)
 
 diff --git a/config.def.h b/config.def.h
 index 2e9f90f..506c329 100644
@@ -28,36 +28,21 @@ index 2e9f90f..506c329 100644
  
  /*
 diff --git a/st.c b/st.c
-index 775be4f..e5f7962 100644
+index 775be4f..895d9d8 100644
 --- a/st.c
 +++ b/st.c
-@@ -180,6 +180,11 @@ typedef struct {
- 	int narg;              /* nb of args */
- } STREscape;
- 
-+typedef struct {
-+	int state;
-+	size_t length;
-+} URLdfa;
-+
- static void execsh(char *, char **);
- static void stty(char **);
- static void sigchld(int);
-@@ -240,6 +245,7 @@ static void tdefutf8(char);
- static int32_t tdefcolor(const int *, int *, int);
- static void tdeftran(char);
- static void tstrsequence(uchar);
-+static int daddch(URLdfa *, char);
- 
- static void drawregion(int, int, int, int);
- 
-@@ -3211,3 +3217,98 @@ redraw(void)
+@@ -3211,3 +3211,74 @@ redraw(void)
  	tfulldirt();
  	draw();
  }
 +
-+int
-+daddch(URLdfa *dfa, char c)
++/*
++ * Select and copy the previous (arg->i == 0) or the next (arg->i == 1) url
++ * on the screen, starting from the current selection and cycling through all
++ * of them. Urls may span multiple lines.
++ */
++void
++copyurl(const Arg *arg)
 +{
 +	/* () and [] can appear in urls, but excluding them here will reduce false
 +	 * positives when figuring out where a given url ends.
@@ -65,90 +50,61 @@ index 775be4f..e5f7962 100644
 +	static const char URLCHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 +		"abcdefghijklmnopqrstuvwxyz"
 +		"0123456789-._~:/?#@!$&'*+,;=%";
-+	static const char RPFX[] = "//:sptth";
++	int n = term.row * term.col, cur, i, l, end;
++	int first = -1, firstlen = 0, last = -1, lastlen = 0;
++	int pick = -1, picklen = 0;
++	char *buf, *url;
++	Rune u;
 +
-+	if (!strchr(URLCHARS, c)) {
-+		dfa->length = 0;
-+		dfa->state = 0;
++	/* visible screen as a single string, lines joined */
++	buf = xmalloc(n + 1);
++	for (i = 0; i < n; i++) {
++		u = TLINE(i / term.col)[i % term.col].u;
++		buf[i] = (u > 0 && u < 128) ? u : ' ';
++	}
++	buf[n] = '\0';
 +
-+		return 0;
++	if (sel.ob.x != -1 && sel.alt == IS_SET(MODE_ALTSCREEN) &&
++	    BETWEEN(sel.nb.y, 0, term.row - 1))
++		cur = sel.nb.y * term.col + sel.nb.x;
++	else
++		cur = arg->i ? -1 : n;
++
++	for (i = 0; i < n; i += l) {
++		if (strncmp(&buf[i], "http://", 7) &&
++		    strncmp(&buf[i], "https://", 8)) {
++			l = 1;
++			continue;
++		}
++		l = strspn(&buf[i], URLCHARS);
++		if (first < 0)
++			first = i, firstlen = l;
++		last = i, lastlen = l;
++		if (arg->i ? (i > cur && pick < 0) : (i < cur))
++			pick = i, picklen = l;
++	}
++	if (pick < 0) {
++		/* wrap around */
++		pick = arg->i ? first : last;
++		picklen = arg->i ? firstlen : lastlen;
++	}
++	if (pick < 0) {
++		free(buf);
++		return;
 +	}
 +
-+	dfa->length++;
++	url = xmalloc(picklen + 1);
++	memcpy(url, &buf[pick], picklen);
++	url[picklen] = '\0';
++	free(buf);
 +
-+	if (dfa->state == 2 && c == '/') {
-+		dfa->state = 0;
-+	} else if (dfa->state == 3 && c == 'p') {
-+		dfa->state++;
-+	} else if (c != RPFX[dfa->state]) {
-+		dfa->state = 0;
-+		return 0;
-+	}
-+
-+	if (dfa->state++ == 7) {
-+		dfa->state = 0;
-+		return 1;
-+	}
-+
-+	return 0;
-+}
-+
-+/*
-+** Select and copy the previous url on screen (do nothing if there's no url).
-+*/
-+void
-+copyurl(const Arg *arg) {
-+	int row = 0, /* row of current URL */
-+		col = 0, /* column of current URL start */
-+		colend = 0, /* column of last occurrence */
-+		passes = 0; /* how many rows have been scanned */
-+
-+	const char *c = NULL,
-+		 *match = NULL;
-+	URLdfa dfa = { 0 };
-+
-+	row = (sel.ob.x >= 0 && sel.nb.y > 0) ? sel.nb.y : term.bot;
-+	LIMIT(row, term.top, term.bot);
-+
-+	colend = (sel.ob.x >= 0 && sel.nb.y > 0) ? sel.nb.x : term.col;
-+	LIMIT(colend, 0, term.col);
-+
-+	/*
-+	** Scan from (term.row - 1,term.col - 1) to (0,0) and find
-+	** next occurrance of a URL
-+	*/
-+	for (passes = 0; passes < term.row; passes++) {
-+		/* Read in each column of every row until
-+		** we hit previous occurrence of URL
-+		*/
-+		for (col = colend; col--;)
-+			if (daddch(&dfa, term.line[row][col].u < 128 ? term.line[row][col].u : ' '))
-+				break;
-+
-+		if (col >= 0)
-+			break;
-+
-+        /* .i = 0 --> botton-up
-+         * .i = 1 --> top-down
-+         */
-+        if (!arg->i) {
-+            if (--row < 0)
-+                row = term.row - 1;
-+        } else {
-+            if (++row >= term.row)
-+                row = 0;
-+        }
-+
-+		colend = term.col;
-+	}
-+
-+	if (passes < term.row) {
-+		selstart(col, row, 0);
-+		selextend((col + dfa.length - 1) % term.col, row + (col + dfa.length - 1) / term.col, SEL_REGULAR, 0);
-+		selextend((col + dfa.length - 1) % term.col, row + (col + dfa.length - 1) / term.col, SEL_REGULAR, 1);
-+		xsetsel(getsel());
-+		xclipcopy();
-+	}
++	end = pick + picklen - 1;
++	selstart(pick % term.col, pick / term.col, 0);
++	selextend(end % term.col, end / term.col, SEL_REGULAR, 0);
++	selextend(end % term.col, end / term.col, SEL_REGULAR, 1);
++	/* copy the url itself, getsel() would add newlines between lines */
++	xsetsel(url);
++	xclipcopy();
 +}
 diff --git a/st.h b/st.h
 index e320538..1403b94 100644
